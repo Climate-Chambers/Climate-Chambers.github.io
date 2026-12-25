@@ -11,10 +11,13 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts: Heebo -->
     <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <!-- Three.js Library -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <!-- OrbitControls for Three.js -->
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Three.js, used by js/chamber3d.js. Must precede every module script. -->
+    <script type="importmap">
+        {"imports":{
+            "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+            "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }}
+    </script>
 
     <script>
         tailwind.config = {
@@ -489,6 +492,40 @@
             animation: glow-blue-light 2s infinite;
         }
 
+        /* Labels that follow a point in the 3D chamber */
+        .tag3d {
+            position: absolute;
+            left: 0;
+            top: 0;
+            z-index: 5;
+            pointer-events: none;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 7px;
+            color: #14243a;
+            background: rgba(255, 255, 255, .88);
+            border: 1px solid #e4e8ee;
+            white-space: nowrap;
+        }
+        .tag3d.bad {
+            z-index: 6;
+            color: #fff;
+            background: #dc2626;
+            border-color: #991b1b;
+            animation: tag3d-alarm 1.1s ease-in-out infinite;
+        }
+        @keyframes tag3d-alarm { 50% { box-shadow: 0 0 0 7px rgba(220, 38, 38, .28); } }
+        .views3d {
+            position: absolute;
+            left: 50%;
+            bottom: 12px;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            gap: 6px;
+        }
+
         /* Floating tooltip for interactive 3D components */
         #tooltip3d {
             position: absolute;
@@ -537,11 +574,11 @@
             cursor: pointer;
         }
 
-        /* ===== Mechanical Iris Diaphragm & Industrial Widget ===== */
+        /* ===== Shutter + fan widget ===== */
         .iris-mech-widget {
             position: relative;
             width: 76px;
-            height: 86px;
+            height: 76px;
             flex-shrink: 0;
             cursor: pointer;
             transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -554,66 +591,25 @@
             transform: scale(0.96);
         }
 
-        /* Fan Rotor High-Speed Spin */
-        .iris-fan-rotor {
-            transform-origin: 50px 65px;
-            transition: transform 0.3s linear;
-        }
+        /* Fan behind the shutter */
+        .iris-fan-rotor { transform-origin: 50px 50px; }
         .iris-mech-widget.active .iris-fan-rotor {
-            animation: iris-rotor-spin 0.5s linear infinite;
+            animation: iris-rotor-spin 0.9s linear infinite;
         }
         @keyframes iris-rotor-spin {
             from { transform: rotate(0deg); }
             to   { transform: rotate(360deg); }
         }
 
-        /* Iris 3 Curved Blades Smooth Opening / Closing Transitions */
-        .iris-blade-1, .iris-blade-2, .iris-blade-3 {
-            transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+        /* Gear and its three closing triangles turn together */
+        .iris-shutter {
+            transform-origin: 50px 50px;
+            transition: transform 0.9s cubic-bezier(0.4, 0, 0.2, 1);
         }
-        .iris-mech-widget.active .iris-blade-1 {
-            transform: rotate(62deg);
-        }
-        .iris-mech-widget.active .iris-blade-2 {
-            transform: rotate(62deg);
-        }
-        .iris-mech-widget.active .iris-blade-3 {
-            transform: rotate(62deg);
-        }
+        .iris-mech-widget.active .iris-shutter { transform: rotate(60deg); }
 
-        /* Center Pin & Shaft */
-        .iris-center-pin {
-            transition: opacity 0.3s ease, transform 0.3s ease;
-            transform-origin: 50px 65px;
-        }
-        .iris-mech-widget.active .iris-center-pin {
-            opacity: 0;
-            transform: scale(0);
-        }
-        .iris-shaft {
-            transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-        .iris-mech-widget.active .iris-shaft {
-            transform: translateY(5px);
-        }
-
-        /* Airflow Glow Vortex */
-        .iris-fan-glow-layer {
-            opacity: 0;
-            transition: opacity 0.4s ease;
-        }
-        .iris-mech-widget.active .iris-fan-glow-layer {
-            opacity: 1;
-        }
-
-        /* Flange Ring Active Glow */
-        .iris-flange-ring {
-            transition: filter 0.4s ease, stroke 0.4s ease;
-        }
-        .iris-mech-widget.active .iris-flange-ring {
-            stroke: #0284c7;
-            filter: drop-shadow(0 0 6px rgba(2, 132, 199, 0.45));
-        }
+        .iris-flange-ring { transition: stroke 0.4s ease; }
+        .iris-mech-widget.active .iris-flange-ring { stroke: #0284c7; }
 
         /* Offline / Communication Fault Badge Animation */
         @keyframes alert-pulse-glow {
@@ -898,119 +894,39 @@
                     <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between shadow-sm">
                         <div class="flex items-center gap-3">
                             <!-- Mechanical Iris Diaphragm Widget - Top Fan -->
-                            <div id="iris-top" class="iris-mech-widget group" onclick="toggleFanManual('top')" title="תריס צוּר מכני עליון - לחץ להפעלה ידנית">
-                                <svg viewBox="0 0 100 115" class="w-full h-full drop-shadow">
+                            <div id="iris-top" class="iris-mech-widget group" onclick="toggleFanManual('top')" title="תריס מכני עליון - לחץ להפעלה ידנית">
+                                <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+                                    <!-- Same shutter as the 3D model: a fixed plate with three
+                                         triangular holes, and a rotating part whose three
+                                         matching triangles close them (60 degrees = open). -->
                                     <defs>
-                                        <linearGradient id="top-flange-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                            <stop offset="0%" stop-color="#f8fafc"/>
-                                            <stop offset="35%" stop-color="#cbd5e1"/>
-                                            <stop offset="70%" stop-color="#94a3b8"/>
-                                            <stop offset="100%" stop-color="#64748b"/>
+                                        <linearGradient id="top-plate" x1="0" y1="0" x2="1" y2="1">
+                                            <stop offset="0" stop-color="#ffffff"/>
+                                            <stop offset="1" stop-color="#cfd8e3"/>
                                         </linearGradient>
-                                        <linearGradient id="top-piston-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                                            <stop offset="0%" stop-color="#475569"/>
-                                            <stop offset="50%" stop-color="#f1f5f9"/>
-                                            <stop offset="100%" stop-color="#334155"/>
-                                        </linearGradient>
-                                        <linearGradient id="top-blade1-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                            <stop offset="0%" stop-color="#f1f5f9"/>
-                                            <stop offset="45%" stop-color="#94a3b8"/>
-                                            <stop offset="100%" stop-color="#475569"/>
-                                        </linearGradient>
-                                        <linearGradient id="top-blade2-grad" x1="100%" y1="0%" x2="0%" y2="100%">
-                                            <stop offset="0%" stop-color="#ffffff"/>
-                                            <stop offset="45%" stop-color="#cbd5e1"/>
-                                            <stop offset="100%" stop-color="#334155"/>
-                                        </linearGradient>
-                                        <linearGradient id="top-blade3-grad" x1="50%" y1="100%" x2="50%" y2="0%">
-                                            <stop offset="0%" stop-color="#cbd5e1"/>
-                                            <stop offset="45%" stop-color="#94a3b8"/>
-                                            <stop offset="100%" stop-color="#1e293b"/>
-                                        </linearGradient>
-                                        <radialGradient id="top-tunnel-grad" cx="50%" cy="50%" r="50%">
-                                            <stop offset="0%" stop-color="#0284c7" stop-opacity="0.35"/>
-                                            <stop offset="50%" stop-color="#0f172a"/>
-                                            <stop offset="100%" stop-color="#020617"/>
+                                        <radialGradient id="top-tunnel">
+                                            <stop offset="0" stop-color="#1e4b6e"/>
+                                            <stop offset="1" stop-color="#0b1826"/>
                                         </radialGradient>
-                                        <radialGradient id="top-fan-glow" cx="50%" cy="50%" r="50%">
-                                            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.75"/>
-                                            <stop offset="60%" stop-color="#0284c7" stop-opacity="0.3"/>
-                                            <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
-                                        </radialGradient>
-                                        <clipPath id="top-aperture-clip">
-                                            <circle cx="50" cy="65" r="28"/>
-                                        </clipPath>
+                                        <clipPath id="top-windows"><path d="M47.18 44.70L35.92 23.51A30 30 0 0 1 64.08 23.51L52.82 44.70ZM56.00 50.21L79.98 51.05A30 30 0 0 1 65.90 75.44L53.18 55.09ZM46.82 55.09L34.10 75.44A30 30 0 0 1 20.02 51.05L44.00 50.21Z"/></clipPath>
                                     </defs>
-
-                                    <!-- Top Actuator Piston -->
-                                    <g class="iris-piston-group">
-                                        <rect x="42" y="2" width="16" height="13" rx="2" fill="url(#top-piston-grad)" stroke="#1e293b" stroke-width="1.6"/>
-                                        <rect x="47" y="15" width="6" height="14" fill="url(#top-piston-grad)" stroke="#1e293b" stroke-width="1.3" class="iris-shaft"/>
+                                    <path class="iris-shutter" d="M95.00 50.00L98.45 52.12L98.28 54.65L94.56 56.26L94.32 57.81L97.35 60.50L96.74 62.96L92.80 63.91L92.29 65.39L94.81 68.56L93.78 70.88L89.73 71.13L88.97 72.50L90.90 76.06L89.48 78.16L85.46 77.70L84.47 78.93L85.76 82.77L83.99 84.59L80.11 83.44L78.93 84.47L79.52 88.48L77.47 89.97L73.85 88.16L72.50 88.97L72.39 93.02L70.11 94.13L66.86 91.72L65.39 92.29L64.58 96.26L62.14 96.96L59.36 94.02L57.81 94.32L56.33 98.09L53.81 98.35L51.57 94.97L50.00 95.00L47.88 98.45L45.35 98.28L43.74 94.56L42.19 94.32L39.50 97.35L37.04 96.74L36.09 92.80L34.61 92.29L31.44 94.81L29.12 93.78L28.87 89.73L27.50 88.97L23.94 90.90L21.84 89.48L22.30 85.46L21.07 84.47L17.23 85.76L15.41 83.99L16.56 80.11L15.53 78.93L11.52 79.52L10.03 77.47L11.84 73.85L11.03 72.50L6.98 72.39L5.87 70.11L8.28 66.86L7.71 65.39L3.74 64.58L3.04 62.14L5.98 59.36L5.68 57.81L1.91 56.33L1.65 53.81L5.03 51.57L5.00 50.00L1.55 47.88L1.72 45.35L5.44 43.74L5.68 42.19L2.65 39.50L3.26 37.04L7.20 36.09L7.71 34.61L5.19 31.44L6.22 29.12L10.27 28.87L11.03 27.50L9.10 23.94L10.52 21.84L14.54 22.30L15.53 21.07L14.24 17.23L16.01 15.41L19.89 16.56L21.07 15.53L20.48 11.52L22.53 10.03L26.15 11.84L27.50 11.03L27.61 6.98L29.89 5.87L33.14 8.28L34.61 7.71L35.42 3.74L37.86 3.04L40.64 5.98L42.19 5.68L43.67 1.91L46.19 1.65L48.43 5.03L50.00 5.00L52.12 1.55L54.65 1.72L56.26 5.44L57.81 5.68L60.50 2.65L62.96 3.26L63.91 7.20L65.39 7.71L68.56 5.19L70.88 6.22L71.13 10.27L72.50 11.03L76.06 9.10L78.16 10.52L77.70 14.54L78.93 15.53L82.77 14.24L84.59 16.01L83.44 19.89L84.47 21.07L88.48 20.48L89.97 22.53L88.16 26.15L88.97 27.50L93.02 27.61L94.13 29.89L91.72 33.14L92.29 34.61L96.26 35.42L96.96 37.86L94.02 40.64L94.32 42.19L98.09 43.67L98.35 46.19L94.97 48.43Z" fill="#1f7fc4" stroke="#0b5f9e" stroke-width="1"/>
+                                    <rect x="12" y="12" width="76" height="76" rx="8" fill="url(#top-plate)" stroke="#64748b" stroke-width="1.5" class="iris-flange-ring"/>
+                                    <g fill="#94a3b8" stroke="#475569" stroke-width=".8">
+                                        <circle cx="20" cy="20" r="2.6"/><circle cx="80" cy="20" r="2.6"/><circle cx="20" cy="80" r="2.6"/><circle cx="80" cy="80" r="2.6"/>
                                     </g>
-
-                                    <!-- Outer Flange Ring -->
-                                    <circle cx="50" cy="65" r="45" fill="url(#top-flange-grad)" stroke="#1e293b" stroke-width="2" class="iris-flange-ring"/>
-                                    <circle cx="50" cy="65" r="43.5" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.6"/>
-                                    <circle cx="50" cy="65" r="29" fill="none" stroke="#1e293b" stroke-width="2"/>
-
-                                    <!-- 12 Perimeter Bolts -->
-                                    <g fill="#334155" stroke="#1e293b" stroke-width="1">
-                                        <circle cx="87" cy="65" r="2.8" fill="#cbd5e1"/><circle cx="87" cy="65" r="1.1"/>
-                                        <circle cx="82" cy="83.5" r="2.8" fill="#cbd5e1"/><circle cx="82" cy="83.5" r="1.1"/>
-                                        <circle cx="68.5" cy="97" r="2.8" fill="#cbd5e1"/><circle cx="68.5" cy="97" r="1.1"/>
-                                        <circle cx="50" cy="102" r="2.8" fill="#cbd5e1"/><circle cx="50" cy="102" r="1.1"/>
-                                        <circle cx="31.5" cy="97" r="2.8" fill="#cbd5e1"/><circle cx="31.5" cy="97" r="1.1"/>
-                                        <circle cx="18" cy="83.5" r="2.8" fill="#cbd5e1"/><circle cx="18" cy="83.5" r="1.1"/>
-                                        <circle cx="13" cy="65" r="2.8" fill="#cbd5e1"/><circle cx="13" cy="65" r="1.1"/>
-                                        <circle cx="18" cy="46.5" r="2.8" fill="#cbd5e1"/><circle cx="18" cy="46.5" r="1.1"/>
-                                        <circle cx="31.5" cy="33" r="2.8" fill="#cbd5e1"/><circle cx="31.5" cy="33" r="1.1"/>
-                                        <circle cx="50" cy="28" r="2.8" fill="#cbd5e1"/><circle cx="50" cy="28" r="1.1"/>
-                                        <circle cx="68.5" cy="33" r="2.8" fill="#cbd5e1"/><circle cx="68.5" cy="33" r="1.1"/>
-                                        <circle cx="82" cy="46.5" r="2.8" fill="#cbd5e1"/><circle cx="82" cy="46.5" r="1.1"/>
+                                    <g clip-path="url(#top-windows)">
+                                        <circle cx="50" cy="50" r="32" fill="url(#top-tunnel)"/>
+                                        <path class="iris-fan-rotor" d="M57.00 50.00Q69.81 52.78 74.87 66.78A30 30 0 0 0 79.98 51.05Q67.30 45.04 56.18 46.71ZM53.50 56.06Q57.49 68.54 47.91 79.93A30 30 0 0 0 64.08 76.49Q62.95 62.50 55.94 53.71ZM46.50 56.06Q37.69 65.76 23.04 63.15A30 30 0 0 0 34.10 75.44Q45.65 67.47 49.76 57.00ZM43.00 50.00Q30.19 47.22 25.13 33.22A30 30 0 0 0 20.02 48.95Q32.70 54.96 43.82 53.29ZM46.50 43.94Q42.51 31.46 52.09 20.07A30 30 0 0 0 35.92 23.51Q37.05 37.50 44.06 46.29ZM53.50 43.94Q62.31 34.24 76.96 36.85A30 30 0 0 0 65.90 24.56Q54.35 32.53 50.24 43.00Z" fill="#9fb4c8"/>
+                                        <path class="iris-shutter" d="M48.48 47.42L34.01 22.86A31.5 31.5 0 0 1 65.99 22.86L51.52 47.42ZM53.00 49.97L81.50 49.73A31.5 31.5 0 0 1 65.51 77.42L51.48 52.61ZM48.52 52.61L34.49 77.42A31.5 31.5 0 0 1 18.50 49.73L47.00 49.97Z" fill="#1f7fc4"/>
                                     </g>
-
-                                    <!-- Aperture Tunnel & Fan Underneath -->
-                                    <g clip-path="url(#top-aperture-clip)">
-                                        <circle cx="50" cy="65" r="28" fill="url(#top-tunnel-grad)"/>
-                                        <circle cx="50" cy="65" r="26" fill="url(#top-fan-glow)" class="iris-fan-glow-layer"/>
-
-                                        <!-- Spinning Fan (5 Blades) -->
-                                        <g class="iris-fan-rotor">
-                                            <path d="M50 65 Q58 48 50 37 Q42 48 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <path d="M50 65 Q69 60 77 54 Q67 69 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <path d="M50 65 Q65 81 67 92 Q53 83 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <path d="M50 65 Q35 81 33 92 Q47 83 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <path d="M50 65 Q31 60 23 54 Q33 69 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <circle cx="50" cy="65" r="7.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.4"/>
-                                            <circle cx="50" cy="65" r="3" fill="#e0f2fe"/>
-                                        </g>
-
-                                        <!-- 3 Curved Mechanical Iris Blades -->
-                                        <g class="iris-blade-1" style="transform-origin: 74px 44px;">
-                                            <path d="M50 65 C63 51 74 46 78 44 C68 28 48 30 30 40 C37 48 43 57 50 65 Z" 
-                                                  fill="url(#top-blade1-grad)" stroke="#1e293b" stroke-width="1.8" stroke-linejoin="round"/>
-                                            <path d="M50 65 C60 53 70 48 78 44" fill="none" stroke="#0f172a" stroke-width="2"/>
-                                            <circle cx="74" cy="44" r="1.6" fill="#1e293b"/>
-                                        </g>
-                                        <g class="iris-blade-2" style="transform-origin: 68px 89px;">
-                                            <path d="M50 65 C58 78 64 88 68 89 C82 75 79 53 69 36 C61 47 55 56 50 65 Z" 
-                                                  fill="url(#top-blade2-grad)" stroke="#1e293b" stroke-width="1.8" stroke-linejoin="round"/>
-                                            <path d="M50 65 C57 76 63 84 68 89" fill="none" stroke="#0f172a" stroke-width="2"/>
-                                            <circle cx="68" cy="89" r="1.6" fill="#1e293b"/>
-                                        </g>
-                                        <g class="iris-blade-3" style="transform-origin: 24px 65px;">
-                                            <path d="M50 65 C35 68 27 66 24 65 C25 85 46 93 67 89 C59 78 54 69 50 65 Z" 
-                                                  fill="url(#top-blade3-grad)" stroke="#1e293b" stroke-width="1.8" stroke-linejoin="round"/>
-                                            <path d="M50 65 C37 66 29 65 24 65" fill="none" stroke="#0f172a" stroke-width="2"/>
-                                            <circle cx="24" cy="65" r="1.6" fill="#1e293b"/>
-                                        </g>
-                                        <circle cx="50" cy="65" r="2.2" fill="#ffffff" stroke="#1e293b" stroke-width="1.2" class="iris-center-pin"/>
-                                    </g>
+                                    <path d="M47.18 44.70L35.92 23.51A30 30 0 0 1 64.08 23.51L52.82 44.70ZM56.00 50.21L79.98 51.05A30 30 0 0 1 65.90 75.44L53.18 55.09ZM46.82 55.09L34.10 75.44A30 30 0 0 1 20.02 51.05L44.00 50.21Z" fill="none" stroke="#475569" stroke-width="1.4" stroke-linejoin="round"/>
+                                    <circle cx="50" cy="50" r="5" fill="#cbd5e1" stroke="#475569" stroke-width="1.2"/>
                                 </svg>
                             </div>
                             <div>
                                 <span class="font-bold block text-slate-900 flex items-center gap-1.5">
-                                    <span>מאווררי פליטה עליונים בכיפה + תריסי צוּר</span>
+                                    <span>מאווררי פליטה עליונים בכיפה + תריסים</span>
                                     <span class="text-[9px] bg-slate-200 text-slate-700 px-1.5 py-0.2 rounded font-mono font-bold">Cupola Fans</span>
                                 </span>
                                 <span class="text-[10px] text-slate-500 font-medium">שואב אוויר מבפנים לבחוץ (Exhaust) | לחץ לבדיקה</span>
@@ -1018,7 +934,7 @@
                         </div>
                         <div class="text-left">
                             <span id="badge-fan-top" class="px-2.5 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600">כבוי</span>
-                            <span id="badge-shutter-top" class="block text-[10px] text-slate-500 font-bold mt-0.5">תריסי צוּר: סגורים (0%)</span>
+                            <span id="badge-shutter-top" class="block text-[10px] text-slate-500 font-bold mt-0.5">תריסים: סגורים (0%)</span>
                         </div>
                     </div>
 
@@ -1026,119 +942,39 @@
                     <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between shadow-sm">
                         <div class="flex items-center gap-3">
                             <!-- Mechanical Iris Diaphragm Widget - Bottom Fan -->
-                            <div id="iris-bottom" class="iris-mech-widget group" onclick="toggleFanManual('bottom')" title="תריס צוּר מכני תחתון - לחץ להפעלה ידנית">
-                                <svg viewBox="0 0 100 115" class="w-full h-full drop-shadow">
+                            <div id="iris-bottom" class="iris-mech-widget group" onclick="toggleFanManual('bottom')" title="תריס מכני תחתון - לחץ להפעלה ידנית">
+                                <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow">
+                                    <!-- Same shutter as the 3D model: a fixed plate with three
+                                         triangular holes, and a rotating part whose three
+                                         matching triangles close them (60 degrees = open). -->
                                     <defs>
-                                        <linearGradient id="btm-flange-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                            <stop offset="0%" stop-color="#f8fafc"/>
-                                            <stop offset="35%" stop-color="#cbd5e1"/>
-                                            <stop offset="70%" stop-color="#94a3b8"/>
-                                            <stop offset="100%" stop-color="#64748b"/>
+                                        <linearGradient id="btm-plate" x1="0" y1="0" x2="1" y2="1">
+                                            <stop offset="0" stop-color="#ffffff"/>
+                                            <stop offset="1" stop-color="#cfd8e3"/>
                                         </linearGradient>
-                                        <linearGradient id="btm-piston-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                                            <stop offset="0%" stop-color="#475569"/>
-                                            <stop offset="50%" stop-color="#f1f5f9"/>
-                                            <stop offset="100%" stop-color="#334155"/>
-                                        </linearGradient>
-                                        <linearGradient id="btm-blade1-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                            <stop offset="0%" stop-color="#f1f5f9"/>
-                                            <stop offset="45%" stop-color="#94a3b8"/>
-                                            <stop offset="100%" stop-color="#475569"/>
-                                        </linearGradient>
-                                        <linearGradient id="btm-blade2-grad" x1="100%" y1="0%" x2="0%" y2="100%">
-                                            <stop offset="0%" stop-color="#ffffff"/>
-                                            <stop offset="45%" stop-color="#cbd5e1"/>
-                                            <stop offset="100%" stop-color="#334155"/>
-                                        </linearGradient>
-                                        <linearGradient id="btm-blade3-grad" x1="50%" y1="100%" x2="50%" y2="0%">
-                                            <stop offset="0%" stop-color="#cbd5e1"/>
-                                            <stop offset="45%" stop-color="#94a3b8"/>
-                                            <stop offset="100%" stop-color="#1e293b"/>
-                                        </linearGradient>
-                                        <radialGradient id="btm-tunnel-grad" cx="50%" cy="50%" r="50%">
-                                            <stop offset="0%" stop-color="#0284c7" stop-opacity="0.35"/>
-                                            <stop offset="50%" stop-color="#0f172a"/>
-                                            <stop offset="100%" stop-color="#020617"/>
+                                        <radialGradient id="btm-tunnel">
+                                            <stop offset="0" stop-color="#1e4b6e"/>
+                                            <stop offset="1" stop-color="#0b1826"/>
                                         </radialGradient>
-                                        <radialGradient id="btm-fan-glow" cx="50%" cy="50%" r="50%">
-                                            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.75"/>
-                                            <stop offset="60%" stop-color="#0284c7" stop-opacity="0.3"/>
-                                            <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
-                                        </radialGradient>
-                                        <clipPath id="btm-aperture-clip">
-                                            <circle cx="50" cy="65" r="28"/>
-                                        </clipPath>
+                                        <clipPath id="btm-windows"><path d="M47.18 44.70L35.92 23.51A30 30 0 0 1 64.08 23.51L52.82 44.70ZM56.00 50.21L79.98 51.05A30 30 0 0 1 65.90 75.44L53.18 55.09ZM46.82 55.09L34.10 75.44A30 30 0 0 1 20.02 51.05L44.00 50.21Z"/></clipPath>
                                     </defs>
-
-                                    <!-- Top Actuator Piston -->
-                                    <g class="iris-piston-group">
-                                        <rect x="42" y="2" width="16" height="13" rx="2" fill="url(#btm-piston-grad)" stroke="#1e293b" stroke-width="1.6"/>
-                                        <rect x="47" y="15" width="6" height="14" fill="url(#btm-piston-grad)" stroke="#1e293b" stroke-width="1.3" class="iris-shaft"/>
+                                    <path class="iris-shutter" d="M95.00 50.00L98.45 52.12L98.28 54.65L94.56 56.26L94.32 57.81L97.35 60.50L96.74 62.96L92.80 63.91L92.29 65.39L94.81 68.56L93.78 70.88L89.73 71.13L88.97 72.50L90.90 76.06L89.48 78.16L85.46 77.70L84.47 78.93L85.76 82.77L83.99 84.59L80.11 83.44L78.93 84.47L79.52 88.48L77.47 89.97L73.85 88.16L72.50 88.97L72.39 93.02L70.11 94.13L66.86 91.72L65.39 92.29L64.58 96.26L62.14 96.96L59.36 94.02L57.81 94.32L56.33 98.09L53.81 98.35L51.57 94.97L50.00 95.00L47.88 98.45L45.35 98.28L43.74 94.56L42.19 94.32L39.50 97.35L37.04 96.74L36.09 92.80L34.61 92.29L31.44 94.81L29.12 93.78L28.87 89.73L27.50 88.97L23.94 90.90L21.84 89.48L22.30 85.46L21.07 84.47L17.23 85.76L15.41 83.99L16.56 80.11L15.53 78.93L11.52 79.52L10.03 77.47L11.84 73.85L11.03 72.50L6.98 72.39L5.87 70.11L8.28 66.86L7.71 65.39L3.74 64.58L3.04 62.14L5.98 59.36L5.68 57.81L1.91 56.33L1.65 53.81L5.03 51.57L5.00 50.00L1.55 47.88L1.72 45.35L5.44 43.74L5.68 42.19L2.65 39.50L3.26 37.04L7.20 36.09L7.71 34.61L5.19 31.44L6.22 29.12L10.27 28.87L11.03 27.50L9.10 23.94L10.52 21.84L14.54 22.30L15.53 21.07L14.24 17.23L16.01 15.41L19.89 16.56L21.07 15.53L20.48 11.52L22.53 10.03L26.15 11.84L27.50 11.03L27.61 6.98L29.89 5.87L33.14 8.28L34.61 7.71L35.42 3.74L37.86 3.04L40.64 5.98L42.19 5.68L43.67 1.91L46.19 1.65L48.43 5.03L50.00 5.00L52.12 1.55L54.65 1.72L56.26 5.44L57.81 5.68L60.50 2.65L62.96 3.26L63.91 7.20L65.39 7.71L68.56 5.19L70.88 6.22L71.13 10.27L72.50 11.03L76.06 9.10L78.16 10.52L77.70 14.54L78.93 15.53L82.77 14.24L84.59 16.01L83.44 19.89L84.47 21.07L88.48 20.48L89.97 22.53L88.16 26.15L88.97 27.50L93.02 27.61L94.13 29.89L91.72 33.14L92.29 34.61L96.26 35.42L96.96 37.86L94.02 40.64L94.32 42.19L98.09 43.67L98.35 46.19L94.97 48.43Z" fill="#1f7fc4" stroke="#0b5f9e" stroke-width="1"/>
+                                    <rect x="12" y="12" width="76" height="76" rx="8" fill="url(#btm-plate)" stroke="#64748b" stroke-width="1.5" class="iris-flange-ring"/>
+                                    <g fill="#94a3b8" stroke="#475569" stroke-width=".8">
+                                        <circle cx="20" cy="20" r="2.6"/><circle cx="80" cy="20" r="2.6"/><circle cx="20" cy="80" r="2.6"/><circle cx="80" cy="80" r="2.6"/>
                                     </g>
-
-                                    <!-- Outer Flange Ring -->
-                                    <circle cx="50" cy="65" r="45" fill="url(#btm-flange-grad)" stroke="#1e293b" stroke-width="2" class="iris-flange-ring"/>
-                                    <circle cx="50" cy="65" r="43.5" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.6"/>
-                                    <circle cx="50" cy="65" r="29" fill="none" stroke="#1e293b" stroke-width="2"/>
-
-                                    <!-- 12 Perimeter Bolts -->
-                                    <g fill="#334155" stroke="#1e293b" stroke-width="1">
-                                        <circle cx="87" cy="65" r="2.8" fill="#cbd5e1"/><circle cx="87" cy="65" r="1.1"/>
-                                        <circle cx="82" cy="83.5" r="2.8" fill="#cbd5e1"/><circle cx="82" cy="83.5" r="1.1"/>
-                                        <circle cx="68.5" cy="97" r="2.8" fill="#cbd5e1"/><circle cx="68.5" cy="97" r="1.1"/>
-                                        <circle cx="50" cy="102" r="2.8" fill="#cbd5e1"/><circle cx="50" cy="102" r="1.1"/>
-                                        <circle cx="31.5" cy="97" r="2.8" fill="#cbd5e1"/><circle cx="31.5" cy="97" r="1.1"/>
-                                        <circle cx="18" cy="83.5" r="2.8" fill="#cbd5e1"/><circle cx="18" cy="83.5" r="1.1"/>
-                                        <circle cx="13" cy="65" r="2.8" fill="#cbd5e1"/><circle cx="13" cy="65" r="1.1"/>
-                                        <circle cx="18" cy="46.5" r="2.8" fill="#cbd5e1"/><circle cx="18" cy="46.5" r="1.1"/>
-                                        <circle cx="31.5" cy="33" r="2.8" fill="#cbd5e1"/><circle cx="31.5" cy="33" r="1.1"/>
-                                        <circle cx="50" cy="28" r="2.8" fill="#cbd5e1"/><circle cx="50" cy="28" r="1.1"/>
-                                        <circle cx="68.5" cy="33" r="2.8" fill="#cbd5e1"/><circle cx="68.5" cy="33" r="1.1"/>
-                                        <circle cx="82" cy="46.5" r="2.8" fill="#cbd5e1"/><circle cx="82" cy="46.5" r="1.1"/>
+                                    <g clip-path="url(#btm-windows)">
+                                        <circle cx="50" cy="50" r="32" fill="url(#btm-tunnel)"/>
+                                        <path class="iris-fan-rotor" d="M57.00 50.00Q69.81 52.78 74.87 66.78A30 30 0 0 0 79.98 51.05Q67.30 45.04 56.18 46.71ZM53.50 56.06Q57.49 68.54 47.91 79.93A30 30 0 0 0 64.08 76.49Q62.95 62.50 55.94 53.71ZM46.50 56.06Q37.69 65.76 23.04 63.15A30 30 0 0 0 34.10 75.44Q45.65 67.47 49.76 57.00ZM43.00 50.00Q30.19 47.22 25.13 33.22A30 30 0 0 0 20.02 48.95Q32.70 54.96 43.82 53.29ZM46.50 43.94Q42.51 31.46 52.09 20.07A30 30 0 0 0 35.92 23.51Q37.05 37.50 44.06 46.29ZM53.50 43.94Q62.31 34.24 76.96 36.85A30 30 0 0 0 65.90 24.56Q54.35 32.53 50.24 43.00Z" fill="#9fb4c8"/>
+                                        <path class="iris-shutter" d="M48.48 47.42L34.01 22.86A31.5 31.5 0 0 1 65.99 22.86L51.52 47.42ZM53.00 49.97L81.50 49.73A31.5 31.5 0 0 1 65.51 77.42L51.48 52.61ZM48.52 52.61L34.49 77.42A31.5 31.5 0 0 1 18.50 49.73L47.00 49.97Z" fill="#1f7fc4"/>
                                     </g>
-
-                                    <!-- Aperture Tunnel & Fan Underneath -->
-                                    <g clip-path="url(#btm-aperture-clip)">
-                                        <circle cx="50" cy="65" r="28" fill="url(#btm-tunnel-grad)"/>
-                                        <circle cx="50" cy="65" r="26" fill="url(#btm-fan-glow)" class="iris-fan-glow-layer"/>
-
-                                        <!-- Spinning Fan (5 Blades) -->
-                                        <g class="iris-fan-rotor">
-                                             <path d="M50 65 Q58 48 50 37 Q42 48 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <path d="M50 65 Q69 60 77 54 Q67 69 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <path d="M50 65 Q65 81 67 92 Q53 83 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <path d="M50 65 Q35 81 33 92 Q47 83 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <path d="M50 65 Q31 60 23 54 Q33 69 50 65" fill="#0284c7" stroke="#0369a1" stroke-width="0.8"/>
-                                            <circle cx="50" cy="65" r="7.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.4"/>
-                                            <circle cx="50" cy="65" r="3" fill="#e0f2fe"/>
-                                        </g>
-
-                                        <!-- 3 Curved Mechanical Iris Blades -->
-                                        <g class="iris-blade-1" style="transform-origin: 74px 44px;">
-                                            <path d="M50 65 C63 51 74 46 78 44 C68 28 48 30 30 40 C37 48 43 57 50 65 Z" 
-                                                  fill="url(#btm-blade1-grad)" stroke="#1e293b" stroke-width="1.8" stroke-linejoin="round"/>
-                                            <path d="M50 65 C60 53 70 48 78 44" fill="none" stroke="#0f172a" stroke-width="2"/>
-                                            <circle cx="74" cy="44" r="1.6" fill="#1e293b"/>
-                                        </g>
-                                        <g class="iris-blade-2" style="transform-origin: 68px 89px;">
-                                            <path d="M50 65 C58 78 64 88 68 89 C82 75 79 53 69 36 C61 47 55 56 50 65 Z" 
-                                                  fill="url(#btm-blade2-grad)" stroke="#1e293b" stroke-width="1.8" stroke-linejoin="round"/>
-                                            <path d="M50 65 C57 76 63 84 68 89" fill="none" stroke="#0f172a" stroke-width="2"/>
-                                            <circle cx="68" cy="89" r="1.6" fill="#1e293b"/>
-                                        </g>
-                                        <g class="iris-blade-3" style="transform-origin: 24px 65px;">
-                                            <path d="M50 65 C35 68 27 66 24 65 C25 85 46 93 67 89 C59 78 54 69 50 65 Z" 
-                                                  fill="url(#btm-blade3-grad)" stroke="#1e293b" stroke-width="1.8" stroke-linejoin="round"/>
-                                            <path d="M50 65 C37 66 29 65 24 65" fill="none" stroke="#0f172a" stroke-width="2"/>
-                                            <circle cx="24" cy="65" r="1.6" fill="#1e293b"/>
-                                        </g>
-                                        <circle cx="50" cy="65" r="2.2" fill="#ffffff" stroke="#1e293b" stroke-width="1.2" class="iris-center-pin"/>
-                                    </g>
+                                    <path d="M47.18 44.70L35.92 23.51A30 30 0 0 1 64.08 23.51L52.82 44.70ZM56.00 50.21L79.98 51.05A30 30 0 0 1 65.90 75.44L53.18 55.09ZM46.82 55.09L34.10 75.44A30 30 0 0 1 20.02 51.05L44.00 50.21Z" fill="none" stroke="#475569" stroke-width="1.4" stroke-linejoin="round"/>
+                                    <circle cx="50" cy="50" r="5" fill="#cbd5e1" stroke="#475569" stroke-width="1.2"/>
                                 </svg>
                             </div>
                             <div>
                                 <span class="font-bold block text-slate-900 flex items-center gap-1.5">
-                                    <span>יחידות אוורור היקפיות — מאווררי קירור + תריסי צוּר</span>
+                                    <span>יחידות אוורור היקפיות — מאווררי קירור + תריסים</span>
                                     <span class="text-[9px] bg-slate-200 text-slate-700 px-1.5 py-0.2 rounded font-mono font-bold">Cooling Fans</span>
                                 </span>
                                 <span class="text-[10px] text-slate-500 font-medium">מכניסים אוויר מבחוץ פנימה (Intake) | לחץ לבדיקה</span>
@@ -1146,7 +982,7 @@
                         </div>
                         <div class="text-left">
                             <span id="badge-fan-bottom" class="px-2.5 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600">כבוי</span>
-                            <span id="badge-shutter-bottom" class="block text-[10px] text-slate-500 font-bold mt-0.5">תריסי צוּר: סגורים (0%)</span>
+                            <span id="badge-shutter-bottom" class="block text-[10px] text-slate-500 font-bold mt-0.5">תריסים: סגורים (0%)</span>
                         </div>
                     </div>
 
@@ -1180,7 +1016,7 @@
                     <h2><i class="fa-solid fa-cube"></i> תצוגה תלת-ממדית</h2>
                     <div class="flex items-center gap-2">
                         <button onclick="toggleDoorGlass()" id="btn-toggle-door" class="view-btn">
-                            <i class="fa-regular fa-window-maximize"></i> <span>דלת שקופה</span>
+                            <i class="fa-regular fa-window-maximize"></i> <span>פתיחת דלת</span>
                         </button>
                         <button onclick="resetCamera3D()" class="view-btn">
                             <i class="fa-solid fa-arrows-to-eye"></i> <span>איפוס מבט</span>
@@ -1210,6 +1046,12 @@
                          and the demand is the pill in "סיכום מצב". The model
                          itself shows what is running — spinning fans, open
                          shutters, glowing elements. -->
+
+                    <div class="views3d">
+                        <button type="button" onclick="chamber3D?.view('port')" class="view-btn">תריס מבחוץ</button>
+                        <button type="button" onclick="chamber3D?.view('unit')" class="view-btn">יחידה מבפנים</button>
+                        <button type="button" onclick="chamber3D?.view('roof')" class="view-btn">גג</button>
+                    </div>
 
                     <!-- 3D Instructions Overlay -->
                     <div class="absolute top-3 left-3 z-10 bg-white/85 backdrop-blur-sm border border-slate-200 px-2.5 py-1.5 rounded-lg text-[11px] text-slate-500 pointer-events-none flex items-center gap-2">
@@ -1328,7 +1170,7 @@
             targetHeater: 0,
 
             // Door rendering mode
-            doorTransparent: true,
+            doorOpen: false,
 
             // Derived demand hint for UI (IDLE | VENTILATION | HEATING)
             demand: 'IDLE',
@@ -2102,1217 +1944,53 @@
         /* ==========================================================================
            4. Three.js 3D Graphics Engine & Mechanical Iris Diaphragm
            ========================================================================== */
-        let scene, camera, renderer, controls;
-        let wallCoolingFans = [];       // Large cooling fan rotors in perimeter wall units
-        let wallTwinHeatingFans = [];   // Small twin fan rotors on top of wall units
-        let wallIrisBlades = [];        // Iris blades on wall cooling units
-        let topCupolaFans = [];         // Exhaust fans ringing the hexagonal centre roof cupola (12 fans, 2 per facet)
-        let topCupolaIrisBlades = [];   // Iris / shutter blades on the top cupola
-        let heatingElements = [];       // Glowing heating elements and internal lights
-        let airflowParticles = null;
-        let doorMesh = null;
-        let offlineMarkers = {};       // red badge per component key
-        let offlineBeacons = {};       // pulsing red beacon at the component
-        let s0Enclosure = null;        // the outside station's box, reddened on fault
-        let faultPulse = 0;            // drives the alarm pulse in animate3D
+        /* The model itself lives in js/chamber3d.js. This page only tells it what
+           is running and reacts to clicks on it. Null until it has loaded, and
+           it stays null if WebGL or the network fails: the controls must keep
+           working without a picture. */
+        let chamber3D = null;
 
-        /* ======================================================================
-           Chamber dimensions, derived from the SolidWorks assembly
-           ("Climate Control Chamber IV.EASM").
-
-           The assembly is HEXAGONAL:
-             5 x "Wall IV" + 1 x "Door"        -> 6 faces
-             6 x "Upper Leg" + 6 x "Lower Leg" -> 6 two-piece corner legs
-             6 x "Roof Face" + 6 x "Roof axis" -> 6 sloping roof panels
-             1 x "Center roof"                 -> Hexagonal cupola on roof ridge
-             5 x "H&V assembly"                -> one heating/ventilation unit
-                                                  per wall; the door face has none
-             5 x "120x12x38 fan"               -> the main cooling fan per unit
-            10 x "Fan60"                       -> two 60 mm fans per unit
-            20 x "Heater"                      -> four heater rods per unit
-            12 x FAN / Propeller / HOUSING     -> twelve exhaust fans on the
-                                                  hexagonal centre roof cupola (2 per facet)
-           ====================================================================== */
-        const HEX_SIDES = 6;
-        const HEX_R = 6.4;              // Chamber outer radius to corners
-        const HEX_WALL_H = 10.5;        // Vertical wall height
-        const HEX_LEG_JOINT_Y = 5.25;   // Upper Leg / Lower Leg splice height
-        const HEX_CUPOLA_R = 2.45;      // Radius the roof panels rise to
-        const HEX_ROOF_H = 2.0;         // Rise from eaves to the cupola base
-        const HEX_CUPOLA_H = 1.30;      // Hexagonal cupola collar height
-        const DOOR_FACE = 0;            // Face 0 carries the door, centred on +Z
-
-        // Faces 1..5 carry an H&V assembly — exactly the 5 in the CAD assembly.
-        const WALL_FACES = [1, 2, 3, 4, 5];
-
-        function init3D() {
+        async function init3D() {
             const container = document.getElementById('canvas-container');
-            const width = container.clientWidth;
-            const height = container.clientHeight;
-
-            // Scene setup
-            scene = new THREE.Scene();
-            scene.background = new THREE.Color(0xdceeff);
-            scene.fog = new THREE.Fog(0xdceeff, 65, 160);
-
-            // Camera setup - elevated perspective matching CAD viewport
-            camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 1000);
-            camera.position.set(22, 19, 25);
-
-            // Renderer setup
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            renderer.setSize(width, height);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-            renderer.shadowMap.enabled = true;
-            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-            if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
-            if (THREE.ACESFilmicToneMapping) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08; }
-            container.appendChild(renderer.domElement);
-
-            // OrbitControls setup
-            controls = new THREE.OrbitControls(camera, renderer.domElement);
-            controls.enableDamping = true;
-            controls.dampingFactor = 0.05;
-            controls.target.set(0, 6.2, 0);
-            controls.maxPolarAngle = Math.PI / 2 + 0.08;
-
-            // Ambient & Key Lighting
-            const ambientLight = new THREE.AmbientLight(0xffffff, 0.88);
-            scene.add(ambientLight);
-
-            const mainLight = new THREE.DirectionalLight(0xffffff, 0.95);
-            mainLight.position.set(22, 38, 22);
-            mainLight.castShadow = true;
-            mainLight.shadow.mapSize.width = 1024;
-            mainLight.shadow.mapSize.height = 1024;
-            scene.add(mainLight);
-
-            const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.55);
-            fillLight.position.set(-22, 16, -20);
-            scene.add(fillLight);
-
-            // Build Chamber Components, reporting genuine progress as we go.
-            setLoadingStep('בונה מבנה התא', 35);
-            buildChamberStructure();
-            setLoadingStep('מרכיב יחידות אוורור וחימום', 55);
-            buildModularWallFanUnits();
-            setLoadingStep('מרכיב מאווררי גג ותריסים', 72);
-            buildTopCupolaFans();
-            buildInternalSensors3D();
-            setLoadingStep('מכין סביבה ותנועת אוויר', 88);
-            buildAirflowParticles();
-            buildGroundAndExternal();
-            init3DInteraction();
-
-            // Resize listener
-            window.addEventListener('resize', onWindowResize);
-
-            // Start Animation Loop
-            animate3D();
-        }
-
-        /* Corner vertices of the regular hexagon.
-           phi starts at 60° so that face 0 — the span between vertex 0 and
-           vertex 1 — is centred on +Z, facing the default camera. That face is
-           the door. */
-        function getHexVertices(radius) {
-            const verts = [];
-            for (let k = 0; k < HEX_SIDES; k++) {
-                const phi = (Math.PI / 3) + (k * Math.PI / 3);
-                verts.push(new THREE.Vector3(radius * Math.cos(phi), 0, radius * Math.sin(phi)));
-            }
-            return verts;
-        }
-
-        /* Geometry of one face: its endpoints, midpoint, width, and the two
-           normals. Used by every builder so the maths lives in one place. */
-        function getFace(verts, k) {
-            const p1 = verts[k];
-            const p2 = verts[(k + 1) % HEX_SIDES];
-            const dir = new THREE.Vector3().subVectors(p2, p1);
-            /* Vertex winding runs counter-clockwise, so for an edge direction
-               (dx, dz) the vector (-dz, dx) points TOWARDS the axis. Getting
-               these two the wrong way round mounted every H&V unit on the
-               outside of the chamber, so verify with the assertion below if
-               the geometry is ever re-orientated. */
-            return {
-                p1, p2, dir,
-                width: dir.length(),
-                mid: new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5),
-                inward: new THREE.Vector3(-dir.z, 0, dir.x).normalize(),
-                outward: new THREE.Vector3(dir.z, 0, -dir.x).normalize()
-            };
-        }
-
-        /* ==========================================================================
-           1. Hexagonal Chamber Structure (5 Glass Walls + Door, 6 Two-Piece Legs, Green Roof)
-           ========================================================================== */
-        function buildChamberStructure() {
-            const chamberGroup = new THREE.Group();
-
-            const frameMat = new THREE.MeshStandardMaterial({
-                color: 0x94a3b8,
-                metalness: 0.82,
-                roughness: 0.28
-            });
-
-            const whiteMat = new THREE.MeshStandardMaterial({
-                color: 0xf8fafc,
-                metalness: 0.35,
-                roughness: 0.45
-            });
-
-            /* Translucent lilac polycarbonate — the "Wall IV" panels.
-               High transmission washes the tint out completely against the
-               bright sky background, so keep transmission moderate and let
-               opacity carry the colour, matching the CAD preview render. */
-            const wallGlassMat = new THREE.MeshPhysicalMaterial({
-                color: 0xb264d6,
-                transparent: true,
-                // Matches the saturation of the CAD render, where the walls read
-                // as clearly magenta rather than near-clear glass.
-                opacity: 0.52,
-                roughness: 0.10,
-                metalness: 0.0,
-                // transmission is deliberately 0: any non-zero value makes the
-                // physical-material refraction path dominate and washes the
-                // tint out entirely against the bright sky.
-                transmission: 0.0,
-                clearcoat: 0.6,
-                clearcoatRoughness: 0.18,
-                side: THREE.DoubleSide
-            });
-
-            // Translucent emerald polycarbonate — the 6 "Roof Face" panels.
-            const roofGlassMat = new THREE.MeshPhysicalMaterial({
-                color: 0x1eb257,
-                transparent: true,
-                opacity: 0.50,
-                roughness: 0.10,
-                metalness: 0.0,
-                transmission: 0.0,
-                clearcoat: 0.6,
-                clearcoatRoughness: 0.18,
-                side: THREE.DoubleSide
-            });
-
-            // Translucent Purple Polycarbonate (CAD "Center roof" lid)
-            const cupolaGlassMat = new THREE.MeshPhysicalMaterial({
-                color: 0x8b34d8,
-                transparent: true,
-                opacity: 0.62,
-                roughness: 0.14,
-                metalness: 0.0,
-                transmission: 0.0,
-                clearcoat: 0.7,
-                clearcoatRoughness: 0.15,
-                side: THREE.DoubleSide
-            });
-
-            const footMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.3 });
-
-            const vCorners = getHexVertices(HEX_R);
-
-            /* ==================================================================
-               A. Six two-piece corner legs.
-                  The CAD splits each into "Lower Leg" + "Upper Leg" joined by a
-                  "Connection for Legs" collar carrying two "Ring" parts — which
-                  is why there are 12 connections and 24 rings for 6 legs.
-               ================================================================== */
-            const lowerLegGeo = new THREE.CylinderGeometry(0.13, 0.13, HEX_LEG_JOINT_Y, 16);
-            const upperLegGeo = new THREE.CylinderGeometry(0.115, 0.115, HEX_WALL_H - HEX_LEG_JOINT_Y + 0.5, 16);
-            const collarGeo = new THREE.CylinderGeometry(0.175, 0.175, 0.34, 16);
-            const ringGeo = new THREE.TorusGeometry(0.165, 0.028, 8, 20);
-            const footGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.5, 16);
-
-            vCorners.forEach((v) => {
-                const lower = new THREE.Mesh(lowerLegGeo, whiteMat);
-                lower.position.set(v.x, HEX_LEG_JOINT_Y / 2, v.z);
-                lower.castShadow = true;
-                chamberGroup.add(lower);
-
-                const upper = new THREE.Mesh(upperLegGeo, whiteMat);
-                upper.position.set(v.x, HEX_LEG_JOINT_Y + (HEX_WALL_H - HEX_LEG_JOINT_Y + 0.5) / 2 - 0.25, v.z);
-                upper.castShadow = true;
-                chamberGroup.add(upper);
-
-                // Splice collar plus the two retaining rings.
-                const collar = new THREE.Mesh(collarGeo, frameMat);
-                collar.position.set(v.x, HEX_LEG_JOINT_Y, v.z);
-                chamberGroup.add(collar);
-
-                [-0.21, 0.21].forEach((dy) => {
-                    const ring = new THREE.Mesh(ringGeo, frameMat);
-                    ring.rotation.x = Math.PI / 2;
-                    ring.position.set(v.x, HEX_LEG_JOINT_Y + dy, v.z);
-                    chamberGroup.add(ring);
-                });
-
-                const foot = new THREE.Mesh(footGeo, footMat);
-                foot.position.set(v.x, -0.25, v.z);
-                chamberGroup.add(foot);
-            });
-
-            /* ==================================================================
-               B. Horizontal reinforcement rails, 4 tiers around the hexagon.
-                  The two lower tiers stop short of the door opening.
-               ================================================================== */
-            const DOOR_W = 3.0;
-            const DOOR_H = 7.45;
-
-            const railLevels = [
-                { y: 0.10, clearDoor: true },       // Bottom rail
-                { y: 4.05, clearDoor: true },       // Carries the H&V units
-                { y: DOOR_H, clearDoor: false },    // Door header
-                { y: HEX_WALL_H, clearDoor: false } // Top eaves rail
-            ];
-
-            railLevels.forEach((tier) => {
-                for (let k = 0; k < HEX_SIDES; k++) {
-                    const f = getFace(vCorners, k);
-                    const axis = f.dir.clone().normalize();
-
-                    if (k === DOOR_FACE && tier.clearDoor) {
-                        // Two stubs, leaving the doorway clear in the middle.
-                        const segLen = (f.width - DOOR_W) / 2;
-                        [[f.p1, f.p2], [f.p2, f.p1]].forEach(([a, b]) => {
-                            const stub = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, segLen), frameMat);
-                            const pos = a.clone().lerp(b, (segLen / 2) / f.width);
-                            stub.position.set(pos.x, tier.y, pos.z);
-                            stub.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
-                            chamberGroup.add(stub);
-                        });
-                        continue;
-                    }
-
-                    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, f.width), frameMat);
-                    rail.position.set(f.mid.x, tier.y, f.mid.z);
-                    rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
-                    rail.castShadow = true;
-                    chamberGroup.add(rail);
+            setLoadingStep('טוען את מודל התא', 45);
+            const { createChamber3D } = await import('./js/chamber3d.js?v=20261225a');
+            setLoadingStep('בונה את התא', 75);
+            chamber3D = await createChamber3D(container, {
+                tooltip: document.getElementById('tooltip3d'),
+                onPick(kind) {
+                    if (kind === 'door') { toggleDoorGlass(); return; }
+                    const mode = kind === 'heat' ? 'HEATING' : 'VENTILATION';
+                    setSystemMode(state.mode === mode ? 'OFF' : mode);
                 }
             });
-
-            /* ==================================================================
-               C. Five translucent "Wall IV" panels + one door face.
-               ================================================================== */
-            for (let k = 0; k < HEX_SIDES; k++) {
-                const f = getFace(vCorners, k);
-                const axis = f.dir.clone().normalize();
-
-                if (k !== DOOR_FACE) {
-                    const wallPanel = new THREE.Mesh(new THREE.BoxGeometry(0.06, HEX_WALL_H, f.width), wallGlassMat);
-                    wallPanel.position.set(f.mid.x, HEX_WALL_H / 2, f.mid.z);
-                    wallPanel.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
-                    chamberGroup.add(wallPanel);
-                    continue;
-                }
-
-                // ---- Door face -------------------------------------------------
-                const sideW = (f.width - DOOR_W) / 2;
-
-                // Glass strips either side of the doorway
-                [[f.p1, f.p2], [f.p2, f.p1]].forEach(([a, b]) => {
-                    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.06, DOOR_H, sideW), wallGlassMat);
-                    const pos = a.clone().lerp(b, (sideW / 2) / f.width);
-                    panel.position.set(pos.x, DOOR_H / 2, pos.z);
-                    panel.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
-                    chamberGroup.add(panel);
-                });
-
-                // Transom above the door
-                const transomH = HEX_WALL_H - DOOR_H;
-                const transom = new THREE.Mesh(new THREE.BoxGeometry(0.06, transomH, f.width), wallGlassMat);
-                transom.position.set(f.mid.x, DOOR_H + transomH / 2, f.mid.z);
-                transom.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
-                chamberGroup.add(transom);
-
-                // Jamb posts
-                const jambGeo = new THREE.BoxGeometry(0.12, DOOR_H, 0.12);
-                [[f.p1, f.p2], [f.p2, f.p1]].forEach(([a, b]) => {
-                    const jamb = new THREE.Mesh(jambGeo, whiteMat);
-                    const pos = a.clone().lerp(b, sideW / f.width);
-                    jamb.position.set(pos.x, DOOR_H / 2, pos.z);
-                    chamberGroup.add(jamb);
-                });
-
-                // The door itself (opacity toggled by toggleDoorGlass)
-                const doorGroup = new THREE.Group();
-                const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, DOOR_H - 0.1, DOOR_W - 0.1), wallGlassMat);
-                doorGlass.position.y = DOOR_H / 2;
-                doorGroup.add(doorGlass);
-
-                const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 12), frameMat);
-                handle.position.set(0.08, DOOR_H / 2, 0.85);
-                doorGroup.add(handle);
-
-                doorGroup.position.set(f.mid.x, 0, f.mid.z);
-                doorGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
-                doorMesh = doorGlass;
-                chamberGroup.add(doorGroup);
-            }
-
-            /* ==================================================================
-               D. Six sloping "Roof Face" panels with "Roof axis" hip beams,
-                  rising from the eaves to the circular centre roof.
-                  The upper edge lands on a CIRCLE, not a polygon, because the
-                  cupola is round.
-               ================================================================== */
-            const roofBaseY = HEX_WALL_H;
-            const roofApexY = HEX_WALL_H + HEX_ROOF_H;
-            const vCupolaRing = getHexVertices(HEX_CUPOLA_R);
-
-            for (let k = 0; k < HEX_SIDES; k++) {
-                const pBase1 = vCorners[k];
-                const pBase2 = vCorners[(k + 1) % HEX_SIDES];
-                const pTop1 = vCupolaRing[k];
-                const pTop2 = vCupolaRing[(k + 1) % HEX_SIDES];
-
-                // "Roof axis" — the hip beam from each corner up to the cupola
-                const ribP1 = new THREE.Vector3(pBase1.x, roofBaseY, pBase1.z);
-                const ribP2 = new THREE.Vector3(pTop1.x, roofApexY, pTop1.z);
-                const ribDir = new THREE.Vector3().subVectors(ribP2, ribP1);
-                const rib = new THREE.Mesh(
-                    new THREE.CylinderGeometry(0.09, 0.09, ribDir.length(), 12), frameMat
-                );
-                rib.position.copy(new THREE.Vector3().addVectors(ribP1, ribP2).multiplyScalar(0.5));
-                rib.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), ribDir.clone().normalize());
-                chamberGroup.add(rib);
-
-                // Trapezoidal translucent green panel
-                const roofGeom = new THREE.BufferGeometry();
-                roofGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-                    pBase1.x, roofBaseY, pBase1.z,
-                    pBase2.x, roofBaseY, pBase2.z,
-                    pTop2.x, roofApexY, pTop2.z,
-
-                    pBase1.x, roofBaseY, pBase1.z,
-                    pTop2.x, roofApexY, pTop2.z,
-                    pTop1.x, roofApexY, pTop1.z
-                ]), 3));
-                roofGeom.computeVertexNormals();
-
-                const roofMesh = new THREE.Mesh(roofGeom, roofGlassMat);
-                roofMesh.castShadow = true;
-                chamberGroup.add(roofMesh);
-            }
-            /* ==================================================================
-               E. "Center roof" — Hexagonal exhaust cupola / turret matching CAD:
-                  Faceted white and lilac sheet-metal collar with 12 exhaust fans,
-                  internal structural cross-struts, rafter mounting brackets,
-                  and translucent purple hexagonal top lid.
-               ================================================================== */
-            const cupolaBaseY = roofApexY;
-            const cupolaTopY = cupolaBaseY + HEX_CUPOLA_H;
-
-            const cupolaWhiteMat = new THREE.MeshStandardMaterial({
-                color: 0xf8fafc, metalness: 0.35, roughness: 0.40, side: THREE.DoubleSide
-            });
-            const cupolaPurpleMat = new THREE.MeshStandardMaterial({
-                color: 0x8b34d8, metalness: 0.25, roughness: 0.38, side: THREE.DoubleSide
-            });
-            const steelMat = new THREE.MeshStandardMaterial({
-                color: 0x475569, metalness: 0.85, roughness: 0.25
-            });
-
-            // 1. Six vertical faceted walls of the hexagonal cupola collar
-            for (let k = 0; k < HEX_SIDES; k++) {
-                const f = getFace(vCupolaRing, k);
-                const axis = f.dir.clone().normalize();
-                // Facets 0 and 5 face front towards camera (+Z) — crisp white service panels per CAD;
-                // side/rear facets 1, 2, 3, 4 are lilac/purple per CAD assembly
-                const isFront = (k === 0 || k === 5);
-                const wallMat = isFront ? cupolaWhiteMat : cupolaPurpleMat;
-
-                // Vertical collar panel
-                const panel = new THREE.Mesh(new THREE.BoxGeometry(0.06, HEX_CUPOLA_H, f.width), wallMat);
-                panel.position.set(f.mid.x, cupolaBaseY + HEX_CUPOLA_H / 2, f.mid.z);
-                panel.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
-                panel.castShadow = true;
-                chamberGroup.add(panel);
-
-                // Top perimeter flange / lip bar along the top edge of each facet
-                const rimBar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, f.width + 0.06), frameMat);
-                rimBar.position.set(f.mid.x + f.outward.x * 0.04, cupolaTopY + 0.04, f.mid.z + f.outward.z * 0.04);
-                rimBar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
-                chamberGroup.add(rimBar);
-
-                // Base rim rail where cupola meets the green roof
-                const baseRail = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, f.width), frameMat);
-                baseRail.position.set(f.mid.x, cupolaBaseY + 0.03, f.mid.z);
-                baseRail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
-                chamberGroup.add(baseRail);
-            }
-
-            // 2. Corner vertical joints & splice gussets between facets
-            for (let k = 0; k < HEX_SIDES; k++) {
-                const pt = vCupolaRing[k];
-                // Vertical corner trim / gusset
-                const cornerPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, HEX_CUPOLA_H + 0.02, 0.08), frameMat);
-                cornerPost.position.set(pt.x, cupolaBaseY + HEX_CUPOLA_H / 2, pt.z);
-                chamberGroup.add(cornerPost);
-
-                // Rafter mounting socket bracket at each corner where the hip rafter arrives
-                const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.16, 0.12), steelMat);
-                bracket.position.set(pt.x, cupolaBaseY + 0.06, pt.z);
-                chamberGroup.add(bracket);
-            }
-
-            // 3. Hexagonal floor deck plate inside the cupola
-            const floorShape = new THREE.Shape();
-            for (let k = 0; k < HEX_SIDES; k++) {
-                const pt = vCupolaRing[k];
-                if (k === 0) floorShape.moveTo(pt.x, pt.z);
-                else floorShape.lineTo(pt.x, pt.z);
-            }
-            floorShape.closePath();
-            const floorGeo = new THREE.ExtrudeGeometry(floorShape, { depth: 0.06, bevelEnabled: false });
-            floorGeo.rotateX(-Math.PI / 2);
-            const floorMesh = new THREE.Mesh(floorGeo, cupolaPurpleMat);
-            floorMesh.position.y = cupolaBaseY;
-            chamberGroup.add(floorMesh);
-
-            // 4. Internal structural cross-struts (visible in CAD through lid)
-            const strutGeo = new THREE.CylinderGeometry(0.045, 0.045, HEX_CUPOLA_R * 1.732, 12);
-            strutGeo.rotateZ(Math.PI / 2);
-            [-0.7, 0.7].forEach(offsetZ => {
-                const strut = new THREE.Mesh(strutGeo, frameMat);
-                strut.position.set(0, cupolaBaseY + HEX_CUPOLA_H * 0.45, offsetZ);
-                chamberGroup.add(strut);
-            });
-
-            // 5. Translucent purple hexagonal lid capping the cupola
-            const lidRadius = HEX_CUPOLA_R + 0.12; // slight overhang rain lip
-            const vLid = getHexVertices(lidRadius);
-            const lidShape = new THREE.Shape();
-            for (let k = 0; k < HEX_SIDES; k++) {
-                const pt = vLid[k];
-                if (k === 0) lidShape.moveTo(pt.x, pt.z);
-                else lidShape.lineTo(pt.x, pt.z);
-            }
-            lidShape.closePath();
-
-            const lidGeo = new THREE.ExtrudeGeometry(lidShape, { depth: 0.10, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04 });
-            lidGeo.rotateX(-Math.PI / 2);
-            const lidMesh = new THREE.Mesh(lidGeo, cupolaGlassMat);
-            lidMesh.position.y = cupolaTopY + 0.08;
-            chamberGroup.add(lidMesh);
-
-            // Lid perimeter trim flange
-            for (let k = 0; k < HEX_SIDES; k++) {
-                const p1 = vLid[k];
-                const p2 = vLid[(k + 1) % HEX_SIDES];
-                const dir = new THREE.Vector3().subVectors(p2, p1);
-                const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-                const trim = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, dir.length() + 0.08), frameMat);
-                trim.position.set(mid.x, cupolaTopY + 0.15, mid.z);
-                trim.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().normalize());
-                chamberGroup.add(trim);
-            }
-
-            scene.add(chamberGroup);
+            syncTargets3D();
+            syncFaults3D();
+            chamber3D.setDoor(state.doorOpen);
         }
 
-        /* ==========================================================================
-           Mechanical Iris Diaphragm — shared by the cupola ports and the wall units
-
-           Each blade is a SECTOR of the aperture disc: its pivot sits on the rim,
-           one edge runs to the centre, the next edge runs to the neighbouring
-           pivot, and the back follows the rim arc. Six such sectors tile the disc
-           exactly, so at open = 0 the aperture is genuinely covered. Rotating every
-           blade about its own rim pivot by IRIS_OPEN_ANGLE swings all the tips
-           outside the rim, clearing the aperture completely.
-
-           The earlier version used three narrow petals on the same rim circle;
-           three narrow petals can only ever cover a fraction of the disc, which is
-           why the shutters never looked closed and never fully opened.
-
-           Opening is a CONTRACTION, not just a swing. Rotating alone leaves the
-           blades sprawled across the aperture and jutting out past the rim, so the
-           fan stays half hidden. Because every blade's geometry is defined
-           outward from its own pivot on the rim, scaling the pivot group shrinks
-           the blade back towards that rim point — the aperture clears completely
-           and nothing protrudes. A small rotation on top of that keeps the
-           mechanical "twist" of a real diaphragm.
-           ========================================================================== */
-        const IRIS_BLADE_COUNT = 6;
-        const IRIS_OPEN_ANGLE = 0.55;   // radians of twist while opening
-        const IRIS_OPEN_SCALE = 0.10;   // blade size at fully open (1 = sealed)
-
-        function makeIrisBladeGeometry(radius) {
-            // Overshoot slightly past the centre so neighbours overlap instead of
-            // meeting on a hairline that shows daylight.
-            const k = 1.05;
-            const s = new THREE.Shape();
-            s.moveTo(0, 0);                                                    // pivot, on the rim
-            s.quadraticCurveTo(-radius * 0.55, -radius * 0.14, -radius * k, 0); // leading edge -> centre
-            s.lineTo(-radius * 0.5, radius * 0.86603);                          // -> next pivot
-            s.absarc(-radius, 0, radius, Math.PI / 3, 0, true);                 // rim arc -> back to pivot
-            s.closePath();
-            return new THREE.ExtrudeGeometry(s, { depth: 0.016, bevelEnabled: false });
-        }
-
-        /**
-         * Adds an iris to `parent` in its local XY plane, sealed shut.
-         * Returns the array of pivot groups for the animation loop.
-         */
-        function buildIrisDiaphragm(parent, { radius, z = 0, material, backing = false }) {
-            if (backing) {
-                // A dark disc behind the blades, so the port reads as a real opening
-                // when the iris is open and as shadow where blades overlap.
-                const disc = new THREE.Mesh(
-                    new THREE.CircleGeometry(radius * 0.99, 40),
-                    new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.25, roughness: 0.85 })
-                );
-                disc.position.z = z - 0.025;
-                parent.add(disc);
-            }
-
-            const geo = makeIrisBladeGeometry(radius);
-            const pivots = [];
-
-            for (let i = 0; i < IRIS_BLADE_COUNT; i++) {
-                const baseAngle = (i * Math.PI * 2) / IRIS_BLADE_COUNT;
-                const pivot = new THREE.Group();
-                pivot.position.set(
-                    Math.cos(baseAngle) * radius,
-                    Math.sin(baseAngle) * radius,
-                    // Stagger in z so overlapping blades never z-fight.
-                    z + i * 0.0035
-                );
-                pivot.rotation.z = baseAngle;          // sealed position
-                pivot.userData.baseAngle = baseAngle;  // read back by animate3D
-                pivot.add(new THREE.Mesh(geo, material));
-                parent.add(pivot);
-                pivots.push(pivot);
-            }
-            return pivots;
-        }
-
-        /* Drives a set of irises from a 0..1 open value.
-           0 = sealed (blades tile the aperture), 1 = fully clear (blades
-           contracted to slivers against the rim, fan completely exposed). */
-        function applyIrisOpen(irisSets, open) {
-            if (!irisSets) return;
-            const clamped = Math.max(0, Math.min(1, open));
-            const scale = 1 - clamped * (1 - IRIS_OPEN_SCALE);
-
-            irisSets.forEach((blades) => {
-                blades.forEach((pivot) => {
-                    pivot.rotation.z = pivot.userData.baseAngle + clamped * IRIS_OPEN_ANGLE;
-                    // Uniform scale about the rim pivot => the blade retracts
-                    // into the rim rather than sweeping across the opening.
-                    pivot.scale.setScalar(scale);
-                });
+        function syncTargets3D() {
+            if (!chamber3D) return;
+            chamber3D.setState({
+                fanTop: state.targetFanTop,
+                fanBottom: state.targetFanBottom,
+                shutterBottom: state.targetShutterBottom,
+                heater: state.targetHeater
             });
         }
 
-        /* ==========================================================================
-           2. Twelve Exhaust Fans on the Hexagonal Centre-Roof Cupola (2 Per Facet)
-              Matches SolidWorks CAD ("Climate Control Chamber IV.EASM"):
-              The 6 hexagonal facets each carry 2 circular exhaust fan ports
-              side-by-side (6 facets x 2 fans = 12 fans), each behind an iris damper,
-              exhausting chamber air outwards.
-           ========================================================================== */
-        function buildTopCupolaFans() {
-            const vCupolaRing = getHexVertices(HEX_CUPOLA_R);
-            const cupolaCenterY = HEX_WALL_H + HEX_ROOF_H + (HEX_CUPOLA_H / 2);
-
-            const fanHousingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.3 });
-            const bladeMat = new THREE.MeshStandardMaterial({ color: 0x2b3644, metalness: 0.5, roughness: 0.3 });
-            const irisBladeMat = new THREE.MeshStandardMaterial({ color: 0x8e99a6, metalness: 0.85, roughness: 0.25, side: THREE.DoubleSide });
-            const screwMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9, roughness: 0.2 });
-
-            topCupolaFans = [];
-            topCupolaIrisBlades = [];
-
-            for (let k = 0; k < HEX_SIDES; k++) {
-                const f = getFace(vCupolaRing, k);
-                const axis = f.dir.clone().normalize();
-                const normal = f.outward;
-
-                // 2 fans per facet, spaced symmetrically along the facet width
-                const fanOffsets = [-f.width * 0.25, f.width * 0.25];
-
-                fanOffsets.forEach((offset) => {
-                    const fanGroup = new THREE.Group();
-                    const pos = f.mid.clone().addScaledVector(axis, offset).setY(cupolaCenterY);
-                    pos.addScaledVector(normal, 0.035);
-                    fanGroup.position.copy(pos);
-                    fanGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
-
-                    // Square housing plate on the inside
-                    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.04), fanHousingMat);
-                    plate.position.z = -0.02;
-                    fanGroup.add(plate);
-
-                    // Circular port bezel ring
-                    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 8, 22), fanHousingMat);
-                    fanGroup.add(bezel);
-
-                    // 4 Corner mounting screws/rivets around the fan port (CAD detail)
-                    const screwGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.02, 8);
-                    screwGeo.rotateX(Math.PI / 2);
-                    [-0.23, 0.23].forEach(sx => {
-                        [-0.23, 0.23].forEach(sy => {
-                            const screw = new THREE.Mesh(screwGeo, screwMat);
-                            screw.position.set(sx, sy, 0.01);
-                            fanGroup.add(screw);
-                        });
-                    });
-
-                    // Spinning rotor, 4 aerodynamic blades
-                    const rotorGroup = new THREE.Group();
-                    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 14), fanHousingMat);
-                    hub.rotateX(Math.PI / 2);
-                    rotorGroup.add(hub);
-
-                    for (let b = 0; b < 4; b++) {
-                        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.016, 0.065), bladeMat);
-                        blade.position.x = 0.11;
-                        blade.rotation.x = 0.35;
-                        const bladeRot = new THREE.Group();
-                        bladeRot.rotation.z = (b * Math.PI) / 2;
-                        bladeRot.add(blade);
-                        rotorGroup.add(bladeRot);
-                    }
-                    fanGroup.add(rotorGroup);
-                    topCupolaFans.push(rotorGroup);
-
-                    // Iris damper in front of the rotor, sealed until the fan runs
-                    topCupolaIrisBlades.push(buildIrisDiaphragm(fanGroup, {
-                        radius: 0.26,
-                        z: 0.045,
-                        material: irisBladeMat,
-                        backing: true
-                    }));
-
-                    fanGroup.userData = {
-                        kind: 'vent',
-                        label: 'מאוורר פליטה בגג המרכזי — מוציא אוויר מהתא כלפי חוץ + תריס צוּר'
-                    };
-
-                    scene.add(fanGroup);
-                });
-            }
-        }
-
-        /* ==========================================================================
-           3. Perimeter Modular Wall Units (Cooling Fan + Iris + Twin Heating Fans)
-           One per glass wall — five in total, matching the CAD's 5 "H&V assembly"
-           instances. The door face has none.
-           Matches SolidWorks CAD layout:
-             - Rectangular white box hangs below the rail
-             - Front face has a rectangular opening showing the EBM Papst cooling fan
-             - Outside face (towards wall) has the iris/damper mechanism + circular hole in wall
-             - On TOP of the box, a flat shelf plate carries two small dark heating fans side-by-side
-             - Heating element is between the twin fans and the main cooling fan
-           ========================================================================== */
-        function buildModularWallFanUnits() {
-            const vCorners = getHexVertices(HEX_R);
-            wallCoolingFans = [];
-            wallTwinHeatingFans = [];
-            wallIrisBlades = [];
-            heatingElements = [];
-
-            // Housing dimensions. +Z local points INTO the chamber.
-            const boxW = 1.45;   // along the wall
-            const boxH = 1.55;   // vertical
-            const boxD = 0.62;   // through-wall depth
-            const RAIL_Y = 4.05; // the mid-lower rail the unit hangs from
-
-            WALL_FACES.forEach((facetIdx) => {
-                const f = getFace(vCorners, facetIdx);
-                const inward = f.inward;
-
-                const unitGroup = new THREE.Group();
-                /* Mounted on the INSIDE face of the wall, hanging below the rail.
-                   The box's back panel sits flush against the wall, so the whole
-                   assembly is pushed in by half its depth. */
-                unitGroup.position.set(
-                    f.mid.x + inward.x * (boxD / 2),
-                    RAIL_Y - 0.30,
-                    f.mid.z + inward.z * (boxD / 2)
-                );
-                unitGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), inward);
-
-                const boxMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f9, metalness: 0.22, roughness: 0.42 });
-                const steelMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b4, metalness: 0.85, roughness: 0.25 });
-                const blackMat = new THREE.MeshStandardMaterial({ color: 0x1b2430, metalness: 0.65, roughness: 0.35 });
-                const recessMat = new THREE.MeshStandardMaterial({ color: 0x141c26, metalness: 0.4, roughness: 0.6 });
-
-                /* =============================================================
-                   A. INTAKE HOUSING — the white sheet-metal box.
-                      Open towards the chamber (the fan is visible through a
-                      rectangular aperture); closed towards the wall, where it
-                      meets the circular through-wall port.
-                   ============================================================= */
-                const wallSide = -boxD / 2;
-                const roomSide = boxD / 2;
-
-                // Back panel with circular intake hole matching the through-wall port
-                const backShape = new THREE.Shape();
-                backShape.moveTo(-boxW / 2, -boxH / 2);
-                backShape.lineTo(boxW / 2, -boxH / 2);
-                backShape.lineTo(boxW / 2, boxH / 2);
-                backShape.lineTo(-boxW / 2, boxH / 2);
-                backShape.closePath();
-
-                const intakeHole = new THREE.Path();
-                intakeHole.absarc(0, 0, 0.48, 0, Math.PI * 2, true);
-                backShape.holes.push(intakeHole);
-
-                const backGeo = new THREE.ExtrudeGeometry(backShape, { depth: 0.03, bevelEnabled: false });
-                const backPanel = new THREE.Mesh(backGeo, boxMat);
-                backPanel.position.set(0, 0, wallSide);
-                backPanel.castShadow = true;
-                unitGroup.add(backPanel);
-
-                // Sides, top and bottom.
-                [-1, 1].forEach((sx) => {
-                    const side = new THREE.Mesh(new THREE.BoxGeometry(0.03, boxH, boxD), boxMat);
-                    side.position.set(sx * (boxW / 2 - 0.015), 0, 0);
-                    unitGroup.add(side);
-                });
-                [-1, 1].forEach((sy) => {
-                    const cap = new THREE.Mesh(new THREE.BoxGeometry(boxW, 0.03, boxD), boxMat);
-                    cap.position.set(0, sy * (boxH / 2 - 0.015), 0);
-                    cap.castShadow = true;
-                    unitGroup.add(cap);
-                });
-
-                // Front bezel: a frame leaving a rectangular aperture for the fan.
-                const apW = boxW - 0.34, apH = boxH - 0.40;
-                [[0, (boxH - apH) / 4 + apH / 2, boxW, (boxH - apH) / 2],
-                 [0, -((boxH - apH) / 4 + apH / 2), boxW, (boxH - apH) / 2],
-                 [-(apW / 2 + (boxW - apW) / 4), 0, (boxW - apW) / 2, apH],
-                 [(apW / 2 + (boxW - apW) / 4), 0, (boxW - apW) / 2, apH]
-                ].forEach(([x, y, w, h]) => {
-                    const strip = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), boxMat);
-                    strip.position.set(x, y, roomSide - 0.015);
-                    unitGroup.add(strip);
-                });
-
-                // Dark recess behind the aperture so the fan reads against shadow.
-                const recess = new THREE.Mesh(new THREE.PlaneGeometry(apW, apH), recessMat);
-                /* Deep inside the housing, BEHIND the rotor. It was previously
-                   only 0.06 back, which put it in front of the blades and hid
-                   the fan completely. */
-                recess.position.set(0, 0, roomSide - 0.34);
-                unitGroup.add(recess);
-
-                // Corner fixings on the bezel.
-                const screwGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.025, 10);
-                [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([sx, sy]) => {
-                    const s = new THREE.Mesh(screwGeo, steelMat);
-                    s.rotation.x = Math.PI / 2;
-                    s.position.set(sx * (boxW / 2 - 0.08), sy * (boxH / 2 - 0.08), roomSide);
-                    unitGroup.add(s);
-                });
-
-                /* =============================================================
-                   B. INTAKE FAN — draws OUTSIDE air through the wall port into
-                      the chamber. Faces the chamber interior, mounted in the
-                      aperture, with a wire guard like the CAD part.
-                   ============================================================= */
-                const fanGroup = new THREE.Group();
-                fanGroup.position.set(0, 0, roomSide - 0.17);
-
-                // Square mounting frame of the 120 mm axial fan, just behind
-                // the rotor so the blades read against it.
-                const frame = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.98, 0.05), blackMat);
-                frame.position.z = -0.055;
-                fanGroup.add(frame);
-
-                const rotorGroup = new THREE.Group();
-                const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.10, 18), blackMat);
-                hub.rotateX(Math.PI / 2);
-                rotorGroup.add(hub);
-
-                // Five swept blades, as on the CAD rotor.
-                const bladeShape = new THREE.Shape();
-                bladeShape.moveTo(0.14, -0.09);
-                bladeShape.quadraticCurveTo(0.34, -0.16, 0.44, 0.02);
-                bladeShape.quadraticCurveTo(0.30, 0.14, 0.14, 0.10);
-                bladeShape.closePath();
-                const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.014, bevelEnabled: false });
-                const bladeMat = new THREE.MeshStandardMaterial({ color: 0x2b3644, metalness: 0.5, roughness: 0.35, side: THREE.DoubleSide });
-
-                for (let b = 0; b < 5; b++) {
-                    const holder = new THREE.Group();
-                    holder.rotation.z = (b * Math.PI * 2) / 5;
-                    const blade = new THREE.Mesh(bladeGeo, bladeMat);
-                    blade.rotation.x = 0.32;
-                    holder.add(blade);
-                    rotorGroup.add(holder);
-                }
-                fanGroup.add(rotorGroup);
-                wallCoolingFans.push(rotorGroup);
-
-                // Wire finger guard.
-                const guard = new THREE.Group();
-                [0.16, 0.28, 0.40].forEach((r) => {
-                    guard.add(new THREE.Mesh(new THREE.TorusGeometry(r, 0.008, 6, 26), steelMat));
-                });
-                for (let s = 0; s < 4; s++) {
-                    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.82, 6), steelMat);
-                    spoke.rotation.z = (s * Math.PI) / 4;
-                    guard.add(spoke);
-                }
-                guard.position.z = 0.115;   // in front of the rotor, at the bezel
-                fanGroup.add(guard);
-
-                fanGroup.userData = {
-                    kind: 'vent',
-                    label: 'מאוורר שאיבה — מכניס אוויר מבחוץ אל תוך התא (דרך תריס הצוּר בדופן)'
-                };
-                unitGroup.add(fanGroup);
-
-                /* =============================================================
-                   C. THROUGH-WALL PORT + IRIS DAMPER + EXPOSED INTAKE FAN ROTOR
-                      Facing outside towards the exterior wall.
-                      Behind the iris damper is a cylindrical throat with a
-                      spinning intake rotor, fully exposed and visible from
-                      the outside when the shutter opens (matching the top fans).
-                   ============================================================= */
-                const irisMat = new THREE.MeshStandardMaterial({ color: 0x8e99a6, metalness: 0.85, roughness: 0.25, side: THREE.DoubleSide });
-                const tunnelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.3, roughness: 0.8, side: THREE.DoubleSide });
-
-                const outsidePortGroup = new THREE.Group();
-                outsidePortGroup.position.set(0, 0, wallSide - 0.02);
-                outsidePortGroup.userData = {
-                    kind: 'vent',
-                    label: 'מאוורר שאיבה תחתון + תריס צוּר — לחץ להפעלה/כיבוי'
-                };
-
-                // 1. Cylindrical intake throat / tunnel running through the wall
-                const tunnelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.20, 32, 1, true);
-                tunnelGeo.rotateX(Math.PI / 2);
-                const tunnel = new THREE.Mesh(tunnelGeo, tunnelMat);
-                tunnel.position.z = 0.09;
-                outsidePortGroup.add(tunnel);
-
-                // Dark backing cavity inside the intake tunnel
-                const backDisc = new THREE.Mesh(new THREE.CircleGeometry(0.47, 32), tunnelMat);
-                backDisc.position.z = 0.19;
-                outsidePortGroup.add(backDisc);
-
-                // 2. Spinning Intake Fan Rotor (visible from outside when iris shutter opens)
-                const outsideRotorGroup = new THREE.Group();
-                outsideRotorGroup.position.set(0, 0, 0.06);
-
-                const outsideHub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 18), blackMat);
-                outsideHub.rotateX(Math.PI / 2);
-                outsideRotorGroup.add(outsideHub);
-
-                for (let b = 0; b < 5; b++) {
-                    const holder = new THREE.Group();
-                    holder.rotation.z = (b * Math.PI * 2) / 5;
-                    const blade = new THREE.Mesh(bladeGeo, bladeMat);
-                    blade.rotation.x = -0.32;
-                    holder.add(blade);
-                    outsideRotorGroup.add(holder);
-                }
-                outsidePortGroup.add(outsideRotorGroup);
-                wallCoolingFans.push(outsideRotorGroup);
-
-                // 3. Port flange ring on the outer wall surface
-                const flange = new THREE.Mesh(new THREE.TorusGeometry(0.50, 0.035, 10, 32), steelMat);
-                flange.userData = { kind: 'vent', label: 'מאוורר שאיבה תחתון + תריס צוּר — לחץ להפעלה/כיבוי' };
-                outsidePortGroup.add(flange);
-
-                // Toothed adjuster ring as visible in CAD
-                const gearRing = new THREE.Mesh(
-                    new THREE.TorusGeometry(0.55, 0.022, 6, 34, Math.PI * 1.15), steelMat
-                );
-                gearRing.rotation.z = -Math.PI * 0.15;
-                gearRing.userData = { kind: 'vent', label: 'מאוורר שאיבה תחתון + תריס צוּר — לחץ להפעלה/כיבוי' };
-                outsidePortGroup.add(gearRing);
-
-                // 4. Mechanical iris damper in front of the rotor
-                const portIrisPivotGroup = new THREE.Group();
-                portIrisPivotGroup.position.set(0, 0, -0.015);
-                outsidePortGroup.add(portIrisPivotGroup);
-
-                wallIrisBlades.push(buildIrisDiaphragm(portIrisPivotGroup, {
-                    radius: 0.48,
-                    z: 0,
-                    material: irisMat,
-                    backing: false
-                }));
-
-                // 5. Clickable hit target on the outer face of the wall
-                const outsideHit = new THREE.Mesh(
-                    new THREE.CircleGeometry(0.58, 24),
-                    new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
-                );
-                outsideHit.position.set(0, 0, -0.03);
-                outsideHit.userData = {
-                    kind: 'vent',
-                    label: 'מאוורר שאיבה תחתון + תריס צוּר — לחץ להפעלה/כיבוי'
-                };
-                outsidePortGroup.add(outsideHit);
-
-                unitGroup.add(outsidePortGroup);
-
-                /* =============================================================
-                   D. HEATER DECK — sits flat on TOP of the housing.
-                      Per the CAD photographs the two small fans lie HORIZONTAL,
-                      blowing upward through the deck, and they recirculate air
-                      already inside the chamber across the heater rods. They do
-                      not touch the outside-air path at all.
-                   ============================================================= */
-                const deckGroup = new THREE.Group();
-                deckGroup.position.set(0, boxH / 2 + 0.045, 0.02);
-
-                // Deck plate, slightly larger than the housing footprint.
-                const deck = new THREE.Mesh(new THREE.BoxGeometry(boxW + 0.10, 0.05, boxD + 0.06), boxMat);
-                deck.castShadow = true;
-                deckGroup.add(deck);
-
-                // Two 60 mm fans side by side, axes VERTICAL (facing up).
-                const twinRotors = [];
-                [-0.30, 0.14].forEach((offsetX) => {
-                    const smallFan = new THREE.Group();
-                    smallFan.position.set(offsetX, 0.055, -0.04);
-
-                    // Square housing lying flat on the deck.
-                    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.06, 0.40), blackMat);
-                    smallFan.add(housing);
-
-                    // Circular throat through the housing.
-                    const throat = new THREE.Mesh(
-                        new THREE.CylinderGeometry(0.16, 0.16, 0.075, 22, 1, true),
-                        new THREE.MeshStandardMaterial({ color: 0x0f151d, metalness: 0.4, roughness: 0.6, side: THREE.DoubleSide })
-                    );
-                    smallFan.add(throat);
-
-                    // Rotor spins about the VERTICAL axis, so blades lie flat.
-                    const rotor = new THREE.Group();
-                    const smallHub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 14), steelMat);
-                    rotor.add(smallHub);
-                    for (let b = 0; b < 7; b++) {
-                        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.012, 0.05), bladeMat);
-                        blade.position.x = 0.10;
-                        blade.rotation.z = 0.36;
-                        const holder = new THREE.Group();
-                        holder.rotation.y = (b * Math.PI * 2) / 7;
-                        holder.add(blade);
-                        rotor.add(holder);
-                    }
-                    rotor.position.y = 0.012;
-                    smallFan.add(rotor);
-                    twinRotors.push(rotor);
-
-                    // Guard rings on top of the throat.
-                    [0.07, 0.12].forEach((r) => {
-                        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.006, 6, 20), steelMat);
-                        ring.rotation.x = Math.PI / 2;
-                        ring.position.y = 0.042;
-                        smallFan.add(ring);
-                    });
-
-                    deckGroup.add(smallFan);
-                });
-                wallTwinHeatingFans.push(twinRotors);
-
-                // Cable gland on the deck, as in the CAD close-up.
-                const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 14), boxMat);
-                gland.position.set(0.42, 0.045, 0.10);
-                deckGroup.add(gland);
-
-                /* Four heater rods in the plenum directly beneath the deck fans:
-                   chamber air is pulled down across them and returned warmed. */
-                const rodGeo = new THREE.CylinderGeometry(0.030, 0.030, 0.95, 14);
-                rodGeo.rotateZ(Math.PI / 2);
-
-                // One PointLight per unit, not per rod: 4 rods x 5 units would be
-                // 20 dynamic lights and blow the shader's uniform budget.
-                const heaterLight = new THREE.PointLight(0xff4a10, 0, 6.0);
-                heaterLight.position.set(-0.08, -0.10, 0.0);
-                deckGroup.add(heaterLight);
-
-                [-0.20, -0.07, 0.06, 0.19].forEach((offsetZ) => {
-                    const rod = new THREE.Mesh(rodGeo, new THREE.MeshStandardMaterial({
-                        color: 0x707d8c,
-                        metalness: 0.55,
-                        roughness: 0.18,
-                        emissive: 0x000000,
-                        emissiveIntensity: 0
-                    }));
-                    rod.position.set(-0.08, -0.085, offsetZ);
-                    deckGroup.add(rod);
-                    heatingElements.push({ mesh: rod, light: heaterLight });
-                });
-
-                // End brackets holding the rod bank.
-                [-0.60, 0.44].forEach((x) => {
-                    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, boxD - 0.04), steelMat);
-                    bracket.position.set(x, -0.075, 0);
-                    deckGroup.add(bracket);
-                });
-
-                deckGroup.userData = {
-                    kind: 'heat',
-                    label: 'סוללת חימום — שני מאווררים אופקיים מסחררים אוויר מתוך התא על פני גופי החימום'
-                };
-                unitGroup.add(deckGroup);
-
-                unitGroup.userData = {
-                    kind: 'modular_unit',
-                    label: 'יחידת אקלים: שאיבת אוויר חיצוני + תריס צוּר, וסוללת חימום פנימית'
-                };
-
-                scene.add(unitGroup);
+        function syncFaults3D() {
+            if (!chamber3D) return;
+            /* componentHealth, not state.faults: a stale flag left over from
+               before the controller dropped off must not keep an alarm burning
+               on the model as though it were a live reading. Unknown shows
+               nothing; the panel explains. */
+            ['s2', 'topfan', 's0'].forEach((key) => {
+                chamber3D.setFault(key, componentHealth(key) === 'fault');
             });
-        }
-
-        /* ==========================================================================
-           4. Internal & External Sensors (S1-S5 & S0)
-           ========================================================================== */
-        function makeTextSprite(text, opts) {
-            opts = opts || {};
-            const w = opts.w || 256;
-            const h = opts.h || 96;
-            const canvas = document.createElement('canvas');
-            canvas.width = w; canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            const bg = opts.bg || 'rgba(255,255,255,0.92)';
-            const fg = opts.fg || '#0f766e';
-            const border = opts.border || '#99f6e4';
-            const pad = opts.pad || 6;
-            const bw = opts.borderWidth || 2;
-            const r = opts.radius || 18;
-            ctx.fillStyle = border;
-            ctx.beginPath();
-            ctx.roundRect(pad, pad + 2, w - pad * 2, h - (pad + 2) * 2, r);
-            ctx.fill();
-            ctx.fillStyle = bg;
-            ctx.beginPath();
-            ctx.roundRect(pad + bw, pad + 2 + bw, w - (pad + bw) * 2, h - (pad + 2 + bw) * 2, Math.max(2, r - bw));
-            ctx.fill();
-            ctx.fillStyle = fg;
-            ctx.font = opts.font || '700 34px Heebo, Arial, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(text, w / 2, h / 2);
-            const tex = new THREE.CanvasTexture(canvas);
-            /* The canvas is already sRGB. Without saying so, the renderer
-               (outputEncoding = sRGB) treats it as linear and encodes it a
-               second time, which is what turned a solid #dc2626 badge into pale
-               pink — the other half of why the offline warnings were hard to
-               see. Guarded because the constant is version-dependent. */
-            if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
-            tex.needsUpdate = true;
-            /* toneMapped: false — these are labels, not surfaces, and ACES
-               filmic tone mapping desaturates them along with the scene. */
-            const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, toneMapped: false });
-            if (opts.alwaysOnTop) {
-                // An alarm must not be able to hide behind the glazing.
-                mat.depthTest = false;
-            }
-            const sprite = new THREE.Sprite(mat);
-            if (opts.alwaysOnTop) sprite.renderOrder = 999;
-            const sx = opts.sx || 1.6;
-            const sy = opts.sy || 0.6;
-            sprite.scale.set(sx, sy, 1);
-            sprite.userData.baseScale = { x: sx, y: sy };
-            return sprite;
-        }
-
-        /* A component that has dropped off the bus must be findable ON THE
-           MODEL, not merely labelled somewhere above it. A pale badge is easy
-           to miss on a sunlit scene, so an offline component gets two things:
-           a solid red badge in white type, and a pulsing red beacon sitting at
-           the component itself. Both are driven from state.faults, and both
-           pulse in animate3D so they read as an alarm rather than as part of
-           the machine. */
-        function makeFaultAlertSprite(text) {
-            return makeTextSprite(text, {
-                w: 512, h: 148,
-                bg: '#dc2626', fg: '#ffffff', border: '#7f1d1d',
-                font: '800 52px Heebo, Arial, sans-serif',
-                borderWidth: 7, radius: 26,
-                sx: 4.2, sy: 1.15,
-                alwaysOnTop: true
-            });
-        }
-
-        function makeFaultBeacon(radius) {
-            const group = new THREE.Group();
-            const core = new THREE.Mesh(
-                new THREE.SphereGeometry(radius, 20, 20),
-                new THREE.MeshStandardMaterial({
-                    color: 0xef4444, emissive: 0xff1414,
-                    emissiveIntensity: 2.6, roughness: 0.35, metalness: 0.0
-                })
-            );
-            const halo = new THREE.Mesh(
-                new THREE.SphereGeometry(radius * 2.2, 20, 20),
-                new THREE.MeshBasicMaterial({
-                    color: 0xff2d2d, transparent: true, opacity: 0.22,
-                    depthWrite: false, toneMapped: false
-                })
-            );
-            const light = new THREE.PointLight(0xff2222, 2.4, 16);
-            group.add(core);
-            group.add(halo);
-            group.add(light);
-            group.visible = false;
-            group.userData.parts = { core, halo, light };
-            return group;
-        }
-
-        /* Registers a marker pair for one component: the badge and the beacon
-           at `position`, both hidden until the fault appears. `badgeY` lifts
-           the badge to its own height — a beacon inside the chamber wants its
-           label up in clear air above the roof, not buried in the glazing. */
-        function addFaultMarker(key, text, position, radius, parent, badgeY) {
-            const host = parent || scene;
-
-            const badge = makeFaultAlertSprite(text);
-            badge.position.copy(position);
-            badge.position.y = typeof badgeY === 'number' ? badgeY : position.y + radius + 1.5;
-            badge.visible = false;
-            host.add(badge);
-            offlineMarkers[key] = badge;
-
-            const beacon = makeFaultBeacon(radius);
-            beacon.position.copy(position);
-            host.add(beacon);
-            offlineBeacons[key] = beacon;
-        }
-
-        function buildInternalSensors3D() {
-            /* S1..S5 sensor probes are deliberately absent from the 3D chamber,
-               to match the clean CAD model. A dropped internal probe therefore
-               has no body to highlight — so S2 gets a beacon at roughly where
-               it sits ("עליון ימין"), which is a marker, not invented CAD. */
-            addFaultMarker('s2', '⚠️ חיישן 2 מנותק',
-                new THREE.Vector3(HEX_R * 0.45, HEX_WALL_H - 1.6, -HEX_R * 0.3), 0.34,
-                null, HEX_WALL_H + HEX_ROOF_H + 1.4);
-
-            // Top exhaust fans on the cupola.
-            addFaultMarker('topfan', '⚠️ תקלת מאוורר עליון',
-                new THREE.Vector3(0, HEX_WALL_H + HEX_ROOF_H + HEX_CUPOLA_H + 0.6, 0), 0.42);
         }
 
         function updateOfflineMarkers3D() {
-            ['s2', 'topfan', 's0'].forEach((key) => {
-                /* componentHealth, not state.faults: a stale flag left over
-                   from before the controller dropped off must not keep an
-                   alarm marker burning on the 3D model as though it were a
-                   live reading. Unknown shows nothing; the panel explains. */
-                const on = componentHealth(key) === 'fault';
-                if (offlineMarkers[key]) offlineMarkers[key].visible = on;
-                if (offlineBeacons[key]) offlineBeacons[key].visible = on;
-            });
-
-            // The outside station's own enclosure goes red with it.
-            if (s0Enclosure) {
-                s0Enclosure.material.emissive.setHex(state.faults.s0 ? 0xb91c1c : 0x000000);
-                s0Enclosure.material.emissiveIntensity = state.faults.s0 ? 1.6 : 0;
-            }
+            syncFaults3D();
 
             /* The header chip belongs to the heartbeat, not to this function.
                It used to be overwritten with "מקושר (Online)" on every telemetry
@@ -3335,291 +2013,34 @@
         }
 
         /* ==========================================================================
-           5. Ground Plane (Grass), Shadows & Ambient Weather Station
+           7. Actuator easing: the status rows ramp towards the reported duty.
+              The DOM and the model are touched only while something changes.
            ========================================================================== */
-        function buildGroundAndExternal() {
-            const fieldGeo = new THREE.PlaneGeometry(160, 160);
-            const fieldMat = new THREE.MeshStandardMaterial({ color: 0x7fb069, roughness: 0.92, metalness: 0.0 });
-            const field = new THREE.Mesh(fieldGeo, fieldMat);
-            field.rotation.x = -Math.PI / 2;
-            field.position.y = -0.52;
-            field.receiveShadow = true;
-            scene.add(field);
+        const EASED = [
+            ['fanTopSpeed', 'targetFanTop'],
+            ['fanBottomSpeed', 'targetFanBottom'],
+            ['shutterTopOpen', 'targetShutterTop'],
+            ['shutterBottomOpen', 'targetShutterBottom'],
+            ['heaterIntensity', 'targetHeater']
+        ];
+        let lastTargets = '';
 
-            const loader = new THREE.TextureLoader();
-            loader.load(
-                'https://threejs.org/examples/textures/terrain/grasslight-big.jpg',
-                function(tex) {
-                    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
-                    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-                    tex.repeat.set(14, 14);
-                    tex.anisotropy = 4;
-                    fieldMat.map = tex;
-                    fieldMat.color.setHex(0xffffff);
-                    fieldMat.needsUpdate = true;
-                },
-                undefined,
-                function() {
-                    const c = document.createElement('canvas'); c.width = 512; c.height = 512;
-                    const g = c.getContext('2d');
-                    g.fillStyle = '#7fb069'; g.fillRect(0, 0, 512, 512);
-                    for (let i = 0; i < 6000; i++) {
-                        const x = Math.random() * 512, y = Math.random() * 512, r = Math.random() * 2.5 + 0.6;
-                        g.fillStyle = Math.random() < 0.5 ? 'rgba(58,92,32,0.45)' : 'rgba(170,200,115,0.5)';
-                        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-                    }
-                    const ft = new THREE.CanvasTexture(c);
-                    if (THREE.sRGBEncoding) ft.encoding = THREE.sRGBEncoding;
-                    ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(4, 4);
-                    fieldMat.map = ft; fieldMat.needsUpdate = true;
-                }
-            );
-
-            // Contact Shadow under Hexagonal Base
-            const shadowGeo = new THREE.PlaneGeometry(35, 35);
-            const shadowMat = new THREE.ShadowMaterial({ opacity: 0.24 });
-            const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
-            shadowPlane.rotation.x = -Math.PI / 2;
-            shadowPlane.position.y = -0.50;
-            shadowPlane.receiveShadow = true;
-            scene.add(shadowPlane);
-
-            // Ambient Sensor Station (S0) Outside on Grass
-            const s0Group = new THREE.Group();
-            s0Group.position.set(8.5, 0, 0);
-
-            const s0Post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6.0, 16), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 }));
-            s0Post.position.y = 2.5;
-            s0Group.add(s0Post);
-
-            const s0Box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.45), new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.2, roughness: 0.5 }));
-            s0Box.position.y = 5.5;
-            s0Group.add(s0Box);
-            s0Enclosure = s0Box;
-
-            const extSprite = makeTextSprite('חיישן חוץ  S0', { bg: 'rgba(255,251,235,0.96)', fg: '#92400e', border: '#fde68a', sx: 2.4, sy: 0.65 });
-            extSprite.position.set(0, 6.6, 0);
-            s0Group.add(extSprite);
-
-            // Badge + beacon on the station itself, same treatment as the
-            // chamber's own components.
-            addFaultMarker('s0', '⚠️ חיישן חוץ מנותק',
-                new THREE.Vector3(0, 5.5, 0), 0.36, s0Group);
-
-            scene.add(s0Group);
-        }
-
-        /* ==========================================================================
-           6. Airflow Particles (Dynamic Cooling Stream / Warm Heating Circulation)
-           ========================================================================== */
-        /* A soft radial sprite. Flat square points read as hard specks; a
-           feathered dot reads as air, and is what makes the hot stream look
-           like heat rather than yellow confetti. */
-        function makeParticleSprite() {
-            const c = document.createElement('canvas');
-            c.width = c.height = 64;
-            const g = c.getContext('2d');
-            const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-            grad.addColorStop(0.0, 'rgba(255,255,255,1)');
-            grad.addColorStop(0.35, 'rgba(255,255,255,0.65)');
-            grad.addColorStop(1.0, 'rgba(255,255,255,0)');
-            g.fillStyle = grad;
-            g.fillRect(0, 0, 64, 64);
-            return new THREE.CanvasTexture(c);
-        }
-
-        function buildAirflowParticles() {
-            const particleCount = 460;
-            const geometry = new THREE.BufferGeometry();
-            const positions = new Float32Array(particleCount * 3);
-
-            for (let i = 0; i < particleCount; i++) {
-                positions[i * 3] = (Math.random() - 0.5) * 8.5;
-                positions[i * 3 + 1] = Math.random() * (HEX_WALL_H + HEX_ROOF_H);
-                positions[i * 3 + 2] = (Math.random() - 0.5) * 8.5;
-            }
-
-            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
-            const material = new THREE.PointsMaterial({
-                color: AIRFLOW_LOOKS.cool.color,
-                size: AIRFLOW_LOOKS.cool.size,
-                map: makeParticleSprite(),
-                transparent: true,
-                opacity: 0,
-                depthWrite: false,
-                blending: THREE.NormalBlending
+        function animateActuators() {
+            requestAnimationFrame(animateActuators);
+            let changed = false;
+            EASED.forEach(([value, target]) => {
+                const gap = state[target] - state[value];
+                if (gap === 0) return;
+                state[value] = Math.abs(gap) < 0.002 ? state[target] : state[value] + gap * 0.06;
+                changed = true;
             });
-
-            airflowParticles = new THREE.Points(geometry, material);
-            scene.add(airflowParticles);
-        }
-
-        /* Airflow appearance, tuned by measuring warm-pixel coverage of the
-           rendered frame rather than by eye.
-
-           NOTE ON BLENDING: additive blending was tried first and is a trap
-           here. The scene has a bright sky and sunlit grass, so adding light
-           pushes pixels towards white instead of orange — measured warm
-           coverage was 0.02%, i.e. invisible. Plain alpha blending with a
-           saturated red-orange measures 4.3%, over 200x better. `size` is in
-           world units, so it also had to grow substantially to register.
-
-           MEASURED AGAIN (2026-09-08) because ventilation was far fainter than
-           heating on screen — and it was: with the same "distinctly coloured
-           pixel" test, the heat stream covered 2.03% of the frame and the cool
-           stream only 0.35%, about six times weaker. Its dots were half the
-           size of the warm ones and its blue was light enough to be lost
-           against a pale sky and the glazing. A deeper, more saturated blue at
-           the warm stream's dot size measures ~3.0%, so ventilation now reads
-           at least as strongly as heating. */
-        const AIRFLOW_LOOKS = {
-            heat: { color: 0xd92b06, size: 1.20 },
-            cool: { color: 0x0b4fd4, size: 1.40 }
-        };
-
-        let airflowLook = null;
-        let airflowTime = 0;   // drives the lateral shimmer of the warm stream
-
-        function setAirflowLook(look) {
-            if (airflowLook === look || !airflowParticles) return;
-            airflowLook = look;
-            const cfg = AIRFLOW_LOOKS[look] || AIRFLOW_LOOKS.cool;
-            const m = airflowParticles.material;
-            m.color.setHex(cfg.color);
-            m.size = cfg.size;
-            m.blending = THREE.NormalBlending;
-            m.needsUpdate = true;
-        }
-
-        /* ==========================================================================
-           7. Animation Loop (Smooth Fan Spin, Iris Diaphragm, Heater Glow & Airflow)
-           ========================================================================== */
-        function animate3D() {
-            requestAnimationFrame(animate3D);
-
-            const lerpSpeed = 0.06;
-
-            state.fanTopSpeed += (state.targetFanTop - state.fanTopSpeed) * lerpSpeed;
-            state.fanBottomSpeed += (state.targetFanBottom - state.fanBottomSpeed) * lerpSpeed;
-            state.shutterTopOpen += (state.targetShutterTop - state.shutterTopOpen) * lerpSpeed;
-            state.shutterBottomOpen += (state.targetShutterBottom - state.shutterBottomOpen) * lerpSpeed;
-            state.heaterIntensity += (state.targetHeater - state.heaterIntensity) * lerpSpeed;
-
-            // 1. Rotate Top Exhaust Fans on Cupola
-            if (topCupolaFans && topCupolaFans.length > 0) {
-                topCupolaFans.forEach(rotor => {
-                    rotor.rotation.z += state.fanTopSpeed * 0.45;
-                });
+            const targets = EASED.map(([, target]) => state[target]).join();
+            if (targets !== lastTargets) {
+                lastTargets = targets;
+                syncTargets3D();
+                changed = true;
             }
-
-            // 2. Rotate Lower Cooling Fans in Perimeter Units
-            if (wallCoolingFans && wallCoolingFans.length > 0) {
-                wallCoolingFans.forEach(rotor => {
-                    rotor.rotation.z += state.fanBottomSpeed * 0.45;
-                });
-            }
-
-            // 3. Rotate Twin Small Heating Fans on Top of Units
-            if (wallTwinHeatingFans && wallTwinHeatingFans.length > 0) {
-                wallTwinHeatingFans.forEach(twinPair => {
-                    twinPair.forEach(rotor => {
-                        rotor.rotation.y += state.heaterIntensity * 0.55;
-                    });
-                });
-            }
-
-            // 4. Mechanical iris diaphragms: 0 = sealed, 1 = fully clear
-            applyIrisOpen(wallIrisBlades, state.shutterBottomOpen);
-            applyIrisOpen(topCupolaIrisBlades, state.shutterTopOpen);
-
-            // 5. Update Glowing Quartz Heating Elements & Warm Light
-            if (heatingElements && heatingElements.length > 0) {
-                heatingElements.forEach(h => {
-                    // Hotter hue and stronger output than before: at full duty the
-                    // rods should clearly read as glowing, not tinted.
-                    h.mesh.material.emissive.setHex(0xff4a10);
-                    h.mesh.material.emissiveIntensity = state.heaterIntensity * 3.4;
-                    h.light.intensity = state.heaterIntensity * 3.0;
-                });
-            }
-
-            // 6. Dynamic Airflow: warm circulation vs cool exhaust
-            if (airflowParticles) {
-                const positions = airflowParticles.geometry.attributes.position.array;
-                const count = positions.length / 3;
-                const isVenting = state.fanTopSpeed > 0.08 || state.fanBottomSpeed > 0.08;
-                const isHeating = state.heaterIntensity > 0.08;
-                airflowTime += 0.016;
-
-                if (isHeating) {
-                    setAirflowLook('heat');
-                    airflowParticles.material.opacity = 0.35 + state.heaterIntensity * 0.6;
-
-                    /* Heating is a CLOSED LOOP inside the chamber: the deck fans
-                       pull chamber air across the heater rods and return it warm,
-                       so it rises from deck height and recirculates. Nothing
-                       enters or leaves — earlier this fell from the roof, which
-                       implied roof-mounted heaters that do not exist. */
-                    for (let i = 0; i < count; i++) {
-                        positions[i * 3 + 1] += 0.05 * state.heaterIntensity;
-                        positions[i * 3] += Math.sin(airflowTime * 1.6 + i * 0.7) * 0.014;
-                        positions[i * 3 + 2] += Math.cos(airflowTime * 1.4 + i * 0.5) * 0.014;
-                        // Back down to the heater decks once it reaches the eaves.
-                        if (positions[i * 3 + 1] > HEX_WALL_H - 0.6) positions[i * 3 + 1] = 3.1;
-                    }
-                    airflowParticles.geometry.attributes.position.needsUpdate = true;
-                } else if (isVenting) {
-                    setAirflowLook('cool');
-                    /* Same opacity curve as the warm stream (0.35 + duty*0.6):
-                       the old `duty * 0.8` faded the stream almost to nothing
-                       while the fans were spinning up, which is exactly when an
-                       operator is looking for it. */
-                    airflowParticles.material.opacity = 0.40 + state.fanTopSpeed * 0.55;
-
-                    /* Ventilation is a THROUGH-FLOW: the wall fans draw outside
-                       air in at deck height and the roof cupola exhausts it, so
-                       the stream climbs and restarts at the intakes. */
-                    for (let i = 0; i < count; i++) {
-                        positions[i * 3 + 1] += 0.16 * state.fanTopSpeed;
-                        if (positions[i * 3 + 1] > HEX_WALL_H + HEX_ROOF_H + 1.5) positions[i * 3 + 1] = 3.4;
-                    }
-                    airflowParticles.geometry.attributes.position.needsUpdate = true;
-                } else {
-                    airflowParticles.material.opacity = 0;
-                }
-            }
-
-            /* 7. Fault alarms: a beacon that does not move is scenery, so the
-                  beacons breathe and the badges throb slightly. Only visible
-                  ones are touched — with no faults this costs two empty loops. */
-            faultPulse += 0.05;
-            const alarm = 0.5 + 0.5 * Math.sin(faultPulse * 3.2);
-
-            Object.keys(offlineBeacons).forEach((key) => {
-                const beacon = offlineBeacons[key];
-                if (!beacon || !beacon.visible) return;
-                const p = beacon.userData.parts;
-                p.core.material.emissiveIntensity = 1.6 + alarm * 2.8;
-                p.halo.material.opacity = 0.12 + alarm * 0.28;
-                p.halo.scale.setScalar(1 + alarm * 0.38);
-                p.light.intensity = 1.2 + alarm * 3.4;
-            });
-
-            Object.keys(offlineMarkers).forEach((key) => {
-                const badge = offlineMarkers[key];
-                if (!badge || !badge.visible) return;
-                const base = badge.userData.baseScale;
-                if (!base) return;
-                const grow = 1 + alarm * 0.09;
-                badge.scale.set(base.x * grow, base.y * grow, 1);
-            });
-
-            // Update UI Badges & HUD Telemetry
-            updateUIBadges();
-
-            controls.update();
-            renderer.render(scene, camera);
+            if (changed) updateUIBadges();
         }
 
         /* ==========================================================================
@@ -3634,12 +2055,12 @@
             if (state.fanTopSpeed > 0.08) {
                 badgeTop.className = "px-2.5 py-1 rounded text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300 glow-ventilation";
                 badgeTop.innerText = `פעיל (${Math.round(state.fanTopSpeed * 100)}%)`;
-                shutterTopTxt.innerText = `תריסי צוּר: פתוחים (${Math.round(state.shutterTopOpen * 100)}%)`;
+                shutterTopTxt.innerText = `תריסים: פתוחים (${Math.round(state.shutterTopOpen * 100)}%)`;
                 if (irisTop && !irisTop.classList.contains('active')) irisTop.classList.add('active');
             } else {
                 badgeTop.className = "px-2.5 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600";
                 badgeTop.innerText = "כבוי";
-                shutterTopTxt.innerText = "תריסי צוּר: סגורים (0%)";
+                shutterTopTxt.innerText = "תריסים: סגורים (0%)";
                 if (irisTop) irisTop.classList.remove('active');
             }
 
@@ -3651,12 +2072,12 @@
             if (state.fanBottomSpeed > 0.08) {
                 badgeBottom.className = "px-2.5 py-1 rounded text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300";
                 badgeBottom.innerText = `פעיל (${Math.round(state.fanBottomSpeed * 100)}%)`;
-                shutterBottomTxt.innerText = `תריסי צוּר: פתוחים (${Math.round(state.shutterBottomOpen * 100)}%)`;
+                shutterBottomTxt.innerText = `תריסים: פתוחים (${Math.round(state.shutterBottomOpen * 100)}%)`;
                 if (irisBottom && !irisBottom.classList.contains('active')) irisBottom.classList.add('active');
             } else {
                 badgeBottom.className = "px-2.5 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600";
                 badgeBottom.innerText = "כבוי";
-                shutterBottomTxt.innerText = "תריסי צוּר: סגורים (0%)";
+                shutterBottomTxt.innerText = "תריסים: סגורים (0%)";
                 if (irisBottom) irisBottom.classList.remove('active');
             }
 
@@ -3678,87 +2099,17 @@
 
         /* Helpers & View Triggers */
         function toggleDoorGlass() {
-            state.doorTransparent = !state.doorTransparent;
+            state.doorOpen = !state.doorOpen;
             const btn = document.getElementById('btn-toggle-door');
-            if (doorMesh) {
-                doorMesh.material.opacity = state.doorTransparent ? 0.42 : 0.92;
-                if (btn) btn.classList.toggle('active', !state.doorTransparent);
+            if (btn) {
+                btn.classList.toggle('active', state.doorOpen);
+                btn.querySelector('span').innerText = state.doorOpen ? 'סגירת דלת' : 'פתיחת דלת';
             }
+            if (chamber3D) chamber3D.setDoor(state.doorOpen);
         }
 
         function resetCamera3D() {
-            camera.position.set(20, 16, 23);
-            controls.target.set(0, 6.0, 0);
-            controls.update();
-        }
-
-        function onWindowResize() {
-            const container = document.getElementById('canvas-container');
-            if (!container || !camera || !renderer) return;
-            camera.aspect = container.clientWidth / container.clientHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(container.clientWidth, container.clientHeight);
-        }
-
-        // Click / hover interaction on 3D components
-        function init3DInteraction() {
-            const container = document.getElementById('canvas-container');
-            const tooltip = document.getElementById('tooltip3d');
-            if (!container || !tooltip || !renderer) return;
-            const raycaster = new THREE.Raycaster();
-            const mouse = new THREE.Vector2();
-
-            function getIntersects(clientX, clientY) {
-                const rect = renderer.domElement.getBoundingClientRect();
-                mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-                mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-                raycaster.setFromCamera(mouse, camera);
-                
-                const all = [];
-                scene.traverse(o => { if (o.userData && o.userData.kind) all.push(o); });
-                const hits = raycaster.intersectObjects(all, true);
-                if (hits.length === 0) return null;
-                for (const h of hits) {
-                    let o = h.object;
-                    while (o) {
-                        if (o.userData && o.userData.kind) return { object: o, kind: o.userData.kind, label: o.userData.label, point: h.point };
-                        o = o.parent;
-                    }
-                }
-                return null;
-            }
-
-            renderer.domElement.addEventListener('mousemove', (e) => {
-                const hit = getIntersects(e.clientX, e.clientY);
-                if (hit) {
-                    container.style.cursor = 'pointer';
-                    tooltip.style.display = 'block';
-                    tooltip.innerText = hit.label || (hit.kind === 'heat' ? 'יחידת חימום — לחץ להפעלה/כיבוי' : 'מאוורר שאיבה + תריס צוּר — לחץ להפעלה/כיבוי');
-                    const rect = container.getBoundingClientRect();
-                    tooltip.style.left = (e.clientX - rect.left) + 'px';
-                    tooltip.style.top = (e.clientY - rect.top) + 'px';
-                } else {
-                    container.style.cursor = 'grab';
-                    tooltip.style.display = 'none';
-                }
-            });
-
-            renderer.domElement.addEventListener('mouseleave', () => {
-                tooltip.style.display = 'none';
-                container.style.cursor = 'grab';
-            });
-
-            renderer.domElement.addEventListener('click', (e) => {
-                const hit = getIntersects(e.clientX, e.clientY);
-                if (!hit) return;
-                if (hit.kind === 'vent' || hit.kind === 'modular_unit') {
-                    if (state.mode === 'VENTILATION') setSystemMode('OFF');
-                    else setSystemMode('VENTILATION');
-                } else if (hit.kind === 'heat') {
-                    if (state.mode === 'HEATING') setSystemMode('OFF');
-                    else setSystemMode('HEATING');
-                }
-            });
+            if (chamber3D) chamber3D.resetCamera();
         }
 
         // 3D Loading Overlay Sequence (Lightweight, Professional, Snappy)
@@ -4099,8 +2450,13 @@
 
         window.onload = function() {
             updateCalculations();
-            init3D();     // synchronous — the scene exists once this returns
-            finishLoading();
+            animateActuators();
+            init3D().then(finishLoading, (error) => {
+                console.error('3D view failed to load', error);
+                const spinner = document.querySelector('#loading-overlay-3d .loader3d-spinner');
+                if (spinner) spinner.style.display = 'none';
+                setLoadingStep('התצוגה התלת-ממדית לא נטענה. הבקרה ממשיכה לעבוד כרגיל.', 0);
+            });
         };
     </script>
 
