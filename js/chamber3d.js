@@ -238,27 +238,121 @@ const flow={vent:{value:0},heat:{value:0},t:{value:0},cam:{value:new Float32Arra
  fragmentShader:`uniform sampler2D uN;varying vec4 vC;varying float vK,vQ;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;float a=1.-r;a*=a;if(vK>.5)a*=.35+1.1*texture2D(uN,(q*2.2+vQ)/64.).r;gl_FragColor=vec4(vC.rgb,vC.a*a);}`});
    reg(new THREE.Points(dg,pm),md,pass)}}}
 function flowMeshes(x){(flowMeshes.l??=[]).push(x);x.visible=false;scene.add(x)}
+/* ---------- interior 3D sensor probes (S1..S8, default 5) ---------- */
+const SENSOR_POS=[
+ V(-0.56,2.28, 0.56), // S1 - עליון שמאל
+ V( 0.50,2.30,-0.50), // S2 - עליון ימין (matches FT.s2)
+ V( 0.08,1.44, 0.10), // S3 - מרכז התא
+ V(-0.62,0.72, 0.58), // S4 - תחתון שמאל
+ V( 0.58,0.72,-0.58), // S5 - תחתון ימין
+ V(-0.58,1.52,-0.52), // S6
+ V( 0.58,1.52, 0.52), // S7
+ V( 0.00,2.52, 0.00)  // S8
+];
+const probesGroup=new THREE.Group();scene.add(probesGroup);
+const probeNodes=[],probeLedMats=[];
+{const bodyG=new THREE.CylinderGeometry(.019,.019,.066,16),finG=new THREE.CylinderGeometry(.029,.029,.0045,18),capG=new THREE.CylinderGeometry(.021,.021,.012,16),ledG=new THREE.TorusGeometry(.020,.004,8,20);ledG.rotateX(PI/2);
+ const bodyM=new THREE.MeshStandardMaterial({color:0xf1f5f9,roughness:.35,metalness:.08}),capM=new THREE.MeshStandardMaterial({color:0x334155,roughness:.45,metalness:.3});
+ SENSOR_POS.forEach((pos,i)=>{const g=new THREE.Group();g.position.copy(pos);
+  const b=new THREE.Mesh(bodyG,bodyM);g.add(b);
+  for(const y of[-.016,0,.016]){const fn=new THREE.Mesh(finG,bodyM);fn.position.y=y;g.add(fn)}
+  const cp=new THREE.Mesh(capG,capM);cp.position.y=.036;g.add(cp);
+  const lm=new THREE.MeshStandardMaterial({color:0x10b981,emissive:0x059669,emissiveIntensity:.75,roughness:.3});
+  const lr=new THREE.Mesh(ledG,lm);lr.position.y=.026;g.add(lr);
+  g.visible=i<5;probesGroup.add(g);probeNodes.push(g);probeLedMats.push(lm)})}
 /* ---------- state + loop (draws only when something moves) ---------- */
 const S={fanTop:0,fanBottom:0,shutterBottom:0,heater:0,door:0,cad:0},G={...S};let dirty=2,shadowDirty=true;
-const faults={};const tags=[];const tag=(txt,p,cls='')=>{const e=document.createElement('div');e.className='tag3d '+cls;e.textContent=txt;host.append(e);const t={e,p,on:!cls,bad:!!cls};tags.push(t);return t};
-tag('חיישן חוץ S0',S0.clone().setY(2.06));const FT={s0:tag('⚠️ חיישן חוץ מנותק',S0.clone().setY(2.2),'bad'),s2:tag('⚠️ חיישן 2 מנותק',V(.5,2.3,-.5),'bad'),topfan:tag('⚠️ תקלת מאוורר עליון',V(0,3.3,0),'bad')};
-const api={setState(o){Object.assign(G,o);dirty=2},setFault(k,on){if(FT[k]){FT[k].on=!!on;dirty=2}},resetCamera(){fly('all')},view(k){fly(k)},setDoor(o){G.door=o?1:0;dirty=2}};
+let activeSensorCount=5,sensorTagsOn=false,probesOn=true,paused=false,sizedOnce=false;
+const tags=[];const tag=(txt,p,cls='',minD)=>{const e=document.createElement('div');e.className=('tag3d '+cls).trim();e.textContent=txt;host.append(e);const bad=cls==='bad';const t={e,p,on:!cls,bad,minD:minD??(bad?0:2.2)};tags.push(t);return t};
+const s0Tag=tag('חיישן חוץ S0',S0.clone().setY(2.06));
+const FT={s0:tag('⚠️ חיישן חוץ מנותק',S0.clone().setY(2.2),'bad',0),s2:tag('⚠️ חיישן 2 מנותק',V(.5,2.3,-.5),'bad',0),topfan:tag('⚠️ תקלת מאוורר עליון',V(0,3.3,0),'bad',0)};
+const sensorTags=SENSOR_POS.map((p,i)=>{const t=tag('S'+(i+1),p.clone().add(V(0,.10,0)),'sensor',.35);t.on=false;return t});
+const pick=[],ray=new THREE.Raycaster();
+const pb=(m,s,kind,label,extra={})=>{const b=new THREE.Mesh(new THREE.BoxGeometry(...s));b.applyMatrix4(m);b.updateMatrixWorld(true);b.userData={kind,label,enabled:true,...extra};pick.push(b);return b};
+for(const u of UNITS){pb(mul(u,T(0,0,.03)),[.22,.2,.13],'vent','מאוורר שאיבה ותריס – לחיצה לאוורור');pb(mul(u,T(0,HY,.02)),[.22,.1,.12],'heat','זוג מאווררי חימום – לחיצה לחימום')}
+pb(T(0,3.03,0),[1.1,.18,1.1],'vent','מאווררי פליטה בגג – לחיצה לאוורור');pb(T(AP,.95,0),[.06,1.86,.88],'door','דלת – לחיצה לפתיחה או סגירה');
+const s0Pick=pb(T(S0.x,1.58,S0.z),[.28,.72,.28],'s0','חיישן חוץ S0 – לחיצה להגדרת סביבה ויעד');
+const sensorPicks=SENSOR_POS.map((p,i)=>pb(T(p.x,p.y,p.z),[.16,.18,.16],'sensor','חיישן '+(i+1)+' – לחיצה לפרטי חיישנים',{index:i,enabled:i<5}));
+function refreshSensorVisibility(){
+ probesGroup.visible=probesOn;
+ for(let i=0;i<SENSOR_POS.length;i++){
+  const active=i<activeSensorCount;
+  probeNodes[i].visible=active;
+  if(sensorPicks[i])sensorPicks[i].userData.enabled=probesOn&&active;
+  const hideForFault=(i===1&&FT.s2.on);
+  sensorTags[i].on=sensorTagsOn&&active&&!hideForFault;
+ }
+}
+function applyLedHealth(mat,health){
+ const hex=health==='fault'?[0xef4444,0xdc2626,1.1]:health==='unknown'?[0x94a3b8,0x000000,0]:[0x10b981,0x059669,.75];
+ if(mat.color.getHex()!==hex[0]){mat.color.setHex(hex[0]);mat.emissive.setHex(hex[1]);mat.emissiveIntensity=hex[2];dirty=Math.max(dirty,2)}
+}
 const U1=UNITS.map(u=>[u,V().setFromMatrixPosition(u)]).sort((a,b)=>b[1].dot(nrm(1))-a[1].dot(nrm(1)))[0][0],lp=(x,y,z)=>V(x,y,z).applyMatrix4(U1);
 const sph=(a,e,d,t)=>t.clone().add(V(Math.cos(a)*Math.cos(e),Math.sin(e),Math.sin(a)*Math.cos(e)).multiplyScalar(d));
 const views={all:()=>{const t=V(0,1.28,0),f=camera.aspect<1?1.02/Math.max(.5,camera.aspect):1;return[sph(37*PI/180,.20,Math.min(9.9,8.4*f),t),t]},port:()=>[lp(-.30,-.13,.66),lp(0,-.035,.04)],unit:()=>[lp(.42,.10,-.80),lp(0,-.055,0)],roof:()=>[sph(.75,.42,2.7,V(0,3.0,0)),V(0,2.98,0)]};
-let flight=null;function fly(k){const[p,t]=views[k]();flight={p0:camera.position.clone(),t0:controls.target.clone(),p,t,k:0};dirty=2}
-const pick=[],ray=new THREE.Raycaster();const pb=(m,s,kind,label)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(...s));b.applyMatrix4(m);b.updateMatrixWorld(true);b.userData={kind,label};pick.push(b)};
-for(const u of UNITS){pb(mul(u,T(0,0,.03)),[.22,.2,.13],'vent','מאוורר שאיבה ותריס – לחיצה לאוורור');pb(mul(u,T(0,HY,.02)),[.22,.1,.12],'heat','זוג מאווררי חימום – לחיצה לחימום')}
-pb(T(0,3.03,0),[1.1,.18,1.1],'vent','מאווררי פליטה בגג – לחיצה לאוורור');pb(T(AP,.95,0),[.06,1.86,.88],'door','דלת – לחיצה לפתיחה או סגירה');
-const hit=e=>{const r=renderer.domElement.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);const h=ray.intersectObjects(pick);return h[0]?.object.userData};
-let dn=null;const tip=opts.tooltip||document.createElement('div'),cv=renderer.domElement;cv.addEventListener('pointerdown',e=>{dn=[e.clientX,e.clientY];flight=null});
-cv.addEventListener('pointermove',e=>{if(e.buttons){tip.style.display='none';return}const h=hit(e);tip.style.display=h?'block':'none';host.style.cursor=h?'pointer':'';if(h){tip.textContent=h.label;const q=host.getBoundingClientRect();tip.style.left=e.clientX-q.left+'px';tip.style.top=e.clientY-q.top+'px'}});cv.addEventListener('pointerleave',()=>tip.style.display='none');
-cv.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5)return;const h=hit(e);if(!h)return;opts.onPick?.(h.kind)});
+let flight=null;function fly(k){if(!views[k])return;const[p,t]=views[k]();flight={p0:camera.position.clone(),t0:controls.target.clone(),p,t,k:0};dirty=2}
+const api={
+ setState(o){Object.assign(G,o);dirty=2},
+ setFault(k,on){if(FT[k]){FT[k].on=!!on;refreshSensorVisibility();dirty=2}},
+ resetCamera(){fly('all')},
+ view(k){fly(k)},
+ focusSensor(idx){
+  if(typeof idx!=='number'||idx<0||idx>=SENSOR_POS.length)return;
+  const t=SENSOR_POS[idx].clone(),dir=V(t.x||.45,.18,t.z||.45).normalize(),p=t.clone().addScaledVector(dir,1.35);
+  flight={p0:camera.position.clone(),t0:controls.target.clone(),p,t,k:0};dirty=2;
+ },
+ setDoor(o){G.door=o?1:0;dirty=2},
+ setTree(on){tree.visible=!!on;shadowDirty=true;dirty=2},
+ setCad(on){G.cad=on?1:0;dirty=2},
+ setSensorsVisible(on){sensorTagsOn=!!on;refreshSensorVisibility();dirty=2},
+ setProbesVisible(on){probesOn=!!on;refreshSensorVisibility();dirty=2},
+ updateSensorReadings(sensors=[],labels=[],healths=[]){
+  const prevCount=activeSensorCount;
+  activeSensorCount=Math.min(SENSOR_POS.length,Math.max(1,sensors.length||5));
+  if(prevCount!==activeSensorCount){refreshSensorVisibility();dirty=2}
+  for(let i=0;i<SENSOR_POS.length;i++){
+   if(i>=activeSensorCount||!sensors[i])continue;
+   const s=sensors[i],nm=labels[i]||('חיישן '+(i+1)),hl=healths[i]||'ok';
+   applyLedHealth(probeLedMats[i],hl);
+   const txt=`S${i+1} ${nm} · ${s.temp.toFixed(1)}°C`;
+   if(sensorTags[i].e.textContent!==txt)sensorTags[i].e.textContent=txt;
+   sensorPicks[i].userData.label=hl==='fault'
+    ?`⚠️ ${nm} (S${i+1}) מנותק – לחיצה לאבחון`
+    :`${nm} (S${i+1}): ${s.temp.toFixed(1)}°C · ${s.rh.toFixed(0)}% – לחיצה לחיישנים`;
+  }
+ },
+ updateAmbientReading(temp,rh,isDemo=false,health='ok'){
+  if(typeof temp!=='number'||!isFinite(temp))return;
+  const tagTxt=`חיישן חוץ S0${isDemo?' (דמו)':''} · ${temp.toFixed(1)}°C`;
+  if(s0Tag.e.textContent!==tagTxt)s0Tag.e.textContent=tagTxt;
+  s0Pick.userData.label=health==='fault'
+   ?'⚠️ חיישן חוץ S0 מנותק – לחיצה לאבחון'
+   :`חיישן חוץ S0${isDemo?' (עקיפת דמו)':''}: ${temp.toFixed(1)}°C · ${typeof rh==='number'?rh.toFixed(0)+'%':''} – לחיצה ליעד וסביבה`;
+ },
+ setPaused(p){
+  paused=!!p;
+  if(paused){tip.style.display='none'}
+  else{size();dirty=3}
+ },
+ resize(){size();dirty=2}
+};
+const hit=e=>{const r=renderer.domElement.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);const h=ray.intersectObjects(pick.filter(o=>o.userData.enabled!==false));return h[0]?.object.userData};
+let dn=null,orbited=false;const tip=opts.tooltip||document.createElement('div'),cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>{dn=[e.clientX,e.clientY];orbited=false;flight=null});
+cv.addEventListener('pointermove',e=>{if(e.buttons){tip.style.display='none';if(!orbited&&dn&&Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>6){orbited=true;opts.onOrbit?.()}return}const h=hit(e);tip.style.display=h?'block':'none';host.style.cursor=h?'pointer':'';if(h){tip.textContent=h.label;const q=host.getBoundingClientRect();tip.style.left=e.clientX-q.left+'px';tip.style.top=e.clientY-q.top+'px'}});
+cv.addEventListener('pointerleave',()=>tip.style.display='none');
+cv.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5)return;const h=hit(e);if(!h)return;opts.onPick?.(h.kind,h)});
 controls.addEventListener('change',()=>dirty=Math.max(dirty,2));
-let dpr=Math.min(devicePixelRatio,2),scale=1;function size(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(dpr*scale);renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();dirty=2}
+let dpr=Math.min(devicePixelRatio,2),scale=1;
+function size(){
+ const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
+ renderer.setPixelRatio(dpr*scale);renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
+ if(!sizedOnce){sizedOnce=true;if(!flight){const[p,t]=views.all();camera.position.copy(p);controls.target.copy(t)}}
+ dirty=2;
+}
 new ResizeObserver(size).observe(host);let onScreen=true;new IntersectionObserver(e=>{onScreen=e[e.length-1].isIntersecting;dirty=2}).observe(host);
 let last=0,fps=60,slow=0;const tmp=V();
-function step(now){requestAnimationFrame(step);if(!onScreen)return;const raw=now-last;if(raw<12)return;last=now;const dt=Math.min(raw/1000,.05);
+function step(now){requestAnimationFrame(step);if(paused||!onScreen)return;const raw=now-last;if(raw<12)return;last=now;const dt=Math.min(raw/1000,.05);
  let moving=false;for(const k in S){const d=G[k]-S[k];if(Math.abs(d)>.0015){S[k]+=d*(1-Math.exp(-dt*(k==='fanTop'||k==='fanBottom'?2.2:k==='heater'?1.8:3)));moving=true}else S[k]=G[k]}
  const run=S.fanTop>.01||S.fanBottom>.01||S.heater>.01;
  if(flight){flight.k=Math.min(1,flight.k+dt/1.25);const e=flight.k*flight.k*(3-2*flight.k),c=flight.t0.clone().lerp(flight.t,e),a=new THREE.Spherical().setFromVector3(flight.p0.clone().sub(flight.t0)),b=new THREE.Spherical().setFromVector3(flight.p.clone().sub(flight.t));let dth=b.theta-a.theta;dth=Math.atan2(Math.sin(dth),Math.cos(dth));camera.position.setFromSpherical(new THREE.Spherical(Math.exp(lerp(Math.log(a.radius),Math.log(b.radius),e)),lerp(a.phi,b.phi,e),a.theta+dth*e)).add(c);controls.target.copy(c);if(flight.k>=1)flight=null;dirty=2}
@@ -270,10 +364,10 @@ function step(now){requestAnimationFrame(step);if(!onScreen)return;const raw=now
  const fl=.94+.06*Math.sin(clock.value*9);coilMat.emissiveIntensity=S.heater*6*fl;heatU.value=S.heater*fl;glows.material.opacity=S.heater*.55;glows.visible=S.heater>.01;U.cad.value=S.cad;
  flow.vent.value=Math.sqrt(S.fanBottom*S.shutterBottom);flow.px.value=renderer.domElement.height*camera.projectionMatrix.elements[5]/2;flow.heat.value=Math.sqrt(S.heater);const c=flow.cam.value,cp=camera.position;for(let i=0;i<6;i++)c[i]=cp.x*Math.cos(i*PI/3)+cp.z*Math.sin(i*PI/3)>AP?1:0;c[6]=cp.y>3.12?1:0;for(const f of flowMeshes.l)f.visible=f.userData.f.value>.01;
  renderer.render(scene,camera);
- for(const t of tags){if(!t.on){t.e.style.display='none';continue}tmp.copy(t.p).project(camera);const near=!t.bad&&cp.distanceTo(t.p)<2.2;if(tmp.z>1||near){t.e.style.display='none';continue}t.e.style.display='';t.e.style.transform=`translate(${(tmp.x+1)/2*host.clientWidth}px,${(1-tmp.y)/2*host.clientHeight}px) translate(-50%,-50%)`}
+ for(const t of tags){if(!t.on){t.e.style.display='none';continue}tmp.copy(t.p).project(camera);const near=cp.distanceTo(t.p)<t.minD;if(tmp.z>1||near){t.e.style.display='none';continue}t.e.style.display='';t.e.style.transform=`translate(${(tmp.x+1)/2*host.clientWidth}px,${(1-tmp.y)/2*host.clientHeight}px) translate(-50%,-50%)`}
  if(run&&raw<200){fps=lerp(fps,1000/raw,.06);if(fps<42&&scale>.6&&++slow>50){scale-=.12;slow=0;size()}else if(fps>=42)slow=0}}
 api.debug={renderer,scene,camera,controls,S,G,views};
-size();{const[p,t]=views.all();camera.position.copy(p);controls.target.copy(t)}
+{const[p,t]=views.all();camera.position.copy(p);controls.target.copy(t)}size();
 await new Promise(ok=>requestAnimationFrame(t=>{last=t;step(t+20);ok()}));
 return api;
 }

@@ -619,6 +619,137 @@
         .comms-offline-alert {
             animation: alert-pulse-glow 1.5s infinite;
         }
+
+        /* ==================================================================
+           View Modes: Split ('split') | Full Regular ('regular') | Full 3D ('3d')
+           ================================================================== */
+        .tag3d.sensor {
+            background: rgba(15, 23, 42, 0.86);
+            color: #f8fafc;
+            border-color: rgba(148, 163, 184, 0.35);
+            font-variant-numeric: tabular-nums;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
+        }
+
+        /* 1. Full Regular Mode — hides 3D, expands panels into clean 12-col grid */
+        body[data-view-mode="regular"] #viz-section {
+            display: none !important;
+        }
+        body[data-view-mode="regular"] #controls-section {
+            grid-column: 1 / -1 !important;
+            max-height: none !important;
+            overflow: visible !important;
+            padding-left: 0 !important;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+        @media (min-width: 1024px) {
+            body[data-view-mode="regular"] #controls-section {
+                grid-template-columns: repeat(12, minmax(0, 1fr));
+                grid-template-rows: auto auto auto 1fr;
+            }
+            body[data-view-mode="regular"] #panel-summary { grid-column: 1 / -1; grid-row: 1; }
+            body[data-view-mode="regular"] #panel-target  { grid-column: 1 / 7;  grid-row: 2; }
+            body[data-view-mode="regular"] #panel-ambient { grid-column: 1 / 7;  grid-row: 3; }
+            body[data-view-mode="regular"] #panel-sensors { grid-column: 1 / 7;  grid-row: 4; }
+            body[data-view-mode="regular"] #panel-mode    { grid-column: 7 / 13; grid-row: 2 / 5; }
+        }
+
+        /* 2. Full 3D Mode — fullscreen canvas + floating glassmorphic HUD & Dock */
+        body[data-view-mode="3d"] {
+            overflow: hidden;
+        }
+        body[data-view-mode="3d"] > header,
+        body[data-view-mode="3d"] > nav,
+        body[data-view-mode="3d"] > #source-banner,
+        body[data-view-mode="3d"] #controls-section,
+        body[data-view-mode="3d"] #viz-panel-head,
+        body[data-view-mode="3d"] #split-views3d,
+        body[data-view-mode="3d"] #split-hint3d {
+            display: none !important;
+        }
+        body[data-view-mode="3d"] #viz-section,
+        body[data-view-mode="3d"] #viz-panel {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            padding: 0;
+            margin: 0;
+            border: 0;
+            border-radius: 0;
+        }
+        body[data-view-mode="3d"] #canvas-container {
+            border: 0;
+            border-radius: 0;
+        }
+
+        .full3d-only {
+            display: none;
+        }
+        body[data-view-mode="3d"] .full3d-only {
+            display: flex;
+        }
+
+        .hud3d-card {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            box-shadow: 0 8px 28px rgba(20, 36, 58, 0.12);
+        }
+
+        .dock3d-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            background: var(--line-soft);
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            padding: 2.5px;
+        }
+        .dock3d-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--ink-muted);
+            padding: 6px 10px;
+            border-radius: 7px;
+            white-space: nowrap;
+            transition: background .15s, color .15s, box-shadow .15s;
+        }
+        .dock3d-btn:hover { color: var(--ink); }
+        .dock3d-btn[aria-pressed="true"],
+        .dock3d-btn.active {
+            background: var(--surface);
+            color: var(--accent);
+            box-shadow: 0 1px 3px rgba(20, 36, 58, 0.12);
+        }
+        .dock3d-btn.mode-auto.active { background: var(--accent); color: #fff; }
+        .dock3d-btn.mode-vent.active { background: #0284c7; color: #fff; }
+        .dock3d-btn.mode-heat.active { background: #c2410c; color: #fff; }
+        .dock3d-btn.mode-off.active  { background: #334155; color: #fff; }
+        .dock3d-btn.pending {
+            background: #fffaf0;
+            color: #92400e;
+            outline: 1px dashed #e9b949;
+        }
+
+        .popover3d {
+            position: absolute;
+            bottom: 76px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 25;
+            width: min(395px, calc(100vw - 24px));
+            max-height: calc(100vh - 170px);
+            overflow-y: auto;
+            padding: 14px 16px;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-100">
@@ -652,6 +783,17 @@
                 Firestore: <strong id="header-db-status">מתחבר…</strong>
             </span>
             <span id="sys-mode-badge" class="pill pill-cool">מצב: אוטומטי</span>
+            <div class="segmented" role="group" aria-label="מצב תצוגה">
+                <button type="button" id="btn-view-regular" onclick="setViewMode('regular')" aria-pressed="false" title="לוח בקרה מלא ללא תלת-ממד">
+                    <i class="fa-solid fa-table-columns ml-1"></i> רגילה מלאה
+                </button>
+                <button type="button" id="btn-view-split" onclick="setViewMode('split')" aria-pressed="true" title="תצוגה משולבת">
+                    משולב
+                </button>
+                <button type="button" id="btn-view-3d" onclick="setViewMode('3d')" aria-pressed="false" title="מסך תלת-ממד מלא">
+                    <i class="fa-solid fa-cube ml-1"></i> תלת-ממד מלא
+                </button>
+            </div>
             <button id="btn-diag-toggle" onclick="toggleDiagnosticsModal()" class="hdr-btn" title="אבחון תקשורת חיישנים">
                 <i class="fa-solid fa-stethoscope"></i> אבחון
             </button>
@@ -676,10 +818,10 @@
     <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 p-4 md:p-6 max-w-[1920px] mx-auto w-full">
 
         <!-- LEFT COLUMN: Input Fields & Dashboard Controls (5 Cols on LG) -->
-        <section class="lg:col-span-5 flex flex-col gap-5 overflow-y-auto max-h-[calc(100vh-100px)] pl-1">
+        <section id="controls-section" class="lg:col-span-5 flex flex-col gap-5 overflow-y-auto max-h-[calc(100vh-100px)] pl-1">
 
             <!-- 0. At-a-Glance System Summary Strip -->
-            <div class="panel">
+            <div id="panel-summary" class="panel">
                 <div class="panel-head">
                     <h2><i class="fa-solid fa-chart-simple"></i> סיכום מצב</h2>
                     <span id="demand-pill" class="pill pill-neutral">ממתין לחישוב…</span>
@@ -718,7 +860,7 @@
                  it by hand and the controller chases the recomputed target.
                  While the switch is off this panel holds nothing but the switch,
                  and "חוץ" keeps showing the real probe. -->
-            <div class="panel">
+            <div id="panel-ambient" class="panel">
                 <div class="panel-head">
                     <h2><i class="fa-solid fa-cloud-sun"></i> טמפרטורת חוץ</h2>
                     <!-- Only labelled when the override is ON. Saying "real
@@ -761,7 +903,7 @@
             </div>
 
             <!-- 2. Target Temperature Controller Logic -->
-            <div class="panel">
+            <div id="panel-target" class="panel">
                 <div class="panel-head">
                     <h2><i class="fa-solid fa-bullseye"></i> הגדרת יעד טמפרטורה</h2>
                     <!-- Compact segmented control instead of two large cards -->
@@ -819,7 +961,7 @@
             </div>
 
             <!-- 3. Internal Chamber 5 Sensors Panel -->
-            <div class="panel">
+            <div id="panel-sensors" class="panel">
                 <div class="panel-head">
                     <h2>
                         <i class="fa-solid fa-microchip"></i>
@@ -848,7 +990,7 @@
             </div>
 
             <!-- 4. System Actuator & Control Modes -->
-            <div class="panel">
+            <div id="panel-mode" class="panel">
                 <div class="panel-head">
                     <h2><i class="fa-solid fa-sliders"></i> מצב הפעלה</h2>
                     <span class="text-[11px] text-slate-500">ידני / אוטומטי</span>
@@ -1007,29 +1149,34 @@
 
         </section>
 
-        <!-- RIGHT COLUMN: Interactive 3D Chamber Visualization (7 Cols on LG) -->
-        <section class="lg:col-span-7 flex flex-col gap-4 min-h-[580px] lg:min-h-0">
-            <div class="panel flex-1 flex flex-col relative overflow-hidden">
-                
-                <!-- 3D View Controls Header Bar -->
-                <div class="panel-head" style="margin-bottom:12px">
+        <!-- RIGHT COLUMN: Interactive 3D Chamber Visualization (7 Cols on LG, Fullscreen in '3d' mode) -->
+        <section id="viz-section" class="lg:col-span-7 flex flex-col gap-4 min-h-[580px] lg:min-h-0">
+            <div id="viz-panel" class="panel flex-1 flex flex-col relative overflow-hidden">
+
+                <!-- 3D View Controls Header Bar (Split Mode) -->
+                <div id="viz-panel-head" class="panel-head" style="margin-bottom:12px">
                     <h2><i class="fa-solid fa-cube"></i> תצוגה תלת-ממדית</h2>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button onclick="toggleSensorTags3D()" id="btn-split-tags" class="view-btn" title="הצג תוויות קריאה על חיישני הפנים במודל">
+                            <i class="fa-solid fa-tags"></i> <span>תוויות חיישנים</span>
+                        </button>
                         <button onclick="toggleDoorGlass()" id="btn-toggle-door" class="view-btn">
                             <i class="fa-regular fa-window-maximize"></i> <span>פתיחת דלת</span>
                         </button>
                         <button onclick="resetCamera3D()" class="view-btn">
                             <i class="fa-solid fa-arrows-to-eye"></i> <span>איפוס מבט</span>
                         </button>
+                        <button onclick="setViewMode('3d')" class="view-btn" title="מעבר למצב תלת-ממד מלא">
+                            <i class="fa-solid fa-expand"></i> <span>תלת-ממד מלא</span>
+                        </button>
                     </div>
                 </div>
 
                 <!-- Three.js Canvas Container -->
                 <div id="canvas-container" class="w-full flex-1 rounded-lg bg-slate-100 relative border border-slate-200 cursor-grab active:cursor-grabbing overflow-hidden">
-                    <div id="tooltip3d"></div>
+                    <div id="tooltip3d" style="z-index:35"></div>
 
-                    <!-- Loading overlay: a calm skeleton on the canvas surface
-                         rather than a floating card over a dark blur. -->
+                    <!-- Loading overlay -->
                     <div id="loading-overlay-3d" class="loader3d">
                         <div class="loader3d-inner">
                             <div class="loader3d-spinner" aria-hidden="true"></div>
@@ -1041,21 +1188,304 @@
                         </div>
                     </div>
 
-                    <!-- No numeric HUD over the canvas: the three actuator rows
-                         it used to show are the same three rows in "מצב הפעלה",
-                         and the demand is the pill in "סיכום מצב". The model
-                         itself shows what is running — spinning fans, open
-                         shutters, glowing elements. -->
-
-                    <div class="views3d">
+                    <!-- Split-mode quick camera buttons & hint -->
+                    <div id="split-views3d" class="views3d">
                         <button type="button" onclick="chamber3D?.view('port')" class="view-btn">תריס מבחוץ</button>
                         <button type="button" onclick="chamber3D?.view('unit')" class="view-btn">יחידה מבפנים</button>
                         <button type="button" onclick="chamber3D?.view('roof')" class="view-btn">גג</button>
                     </div>
 
-                    <!-- 3D Instructions Overlay -->
-                    <div class="absolute top-3 left-3 z-10 bg-white/85 backdrop-blur-sm border border-slate-200 px-2.5 py-1.5 rounded-lg text-[11px] text-slate-500 pointer-events-none flex items-center gap-2">
-                        <i class="fa-solid fa-hand-pointer text-slate-400"></i> גרירה לסיבוב · גלילה לזום · לחיצה על רכיב לשליטה
+                    <div id="split-hint3d" class="absolute top-3 left-3 z-10 bg-white/85 backdrop-blur-sm border border-slate-200 px-2.5 py-1.5 rounded-lg text-[11px] text-slate-500 pointer-events-none flex items-center gap-2">
+                        <i class="fa-solid fa-hand-pointer text-slate-400"></i> גרירה לסיבוב · גלילה לזום · לחיצה על רכיב או חיישן לשליטה
+                    </div>
+
+                    <!-- ==================== FULL 3D MODE FLOATING UI ==================== -->
+
+                    <!-- סרגל עליון צף: בחירת תא, מדדים חיים, סטטוס ומעבר בין מצבי תצוגה -->
+                    <div class="full3d-only absolute top-3 inset-x-3 z-20 items-start justify-between gap-2.5 flex-wrap pointer-events-none">
+
+                        <!-- ימין: חזרה לרשימה, בורר תאים וחיווי קישוריות -->
+                        <div class="hud3d-card px-3 py-2 flex items-center gap-2.5 flex-wrap pointer-events-auto">
+                            <a href="index.html" title="חזרה לרשימת תאי האקלים"
+                               class="w-7 h-7 rounded-md border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition">
+                                <i class="fa-solid fa-arrow-right text-xs"></i>
+                            </a>
+                            <div>
+                                <div class="flex items-center gap-1.5">
+                                    <select id="hud3d-chamber-select" aria-label="בחירת תא אקלים"
+                                            class="text-xs font-bold text-slate-900 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 rounded-md px-2 py-0.5 outline-none cursor-pointer">
+                                    </select>
+                                    <span id="hud3d-source-pill" class="pill pill-neutral">—</span>
+                                </div>
+                                <div class="flex items-center gap-2 mt-1 text-[10px] text-slate-500 flex-wrap">
+                                    <span id="hud3d-location">—</span>
+                                    <span>·</span>
+                                    <span class="inline-flex items-center gap-1">
+                                        <span id="hud3d-pi-dot" class="inline-block w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                        Pi: <strong id="hud3d-pi-status">בודק…</strong>
+                                    </span>
+                                    <span>·</span>
+                                    <span class="inline-flex items-center gap-1">
+                                        <span id="hud3d-db-dot" class="inline-block w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                        DB: <strong id="hud3d-db-status">מתחבר…</strong>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- מרכז: מדדי טמפרטורה, לחות, יעד וסטייה בזמן אמת -->
+                        <div class="hud3d-card px-3 py-1.5 flex items-center gap-2.5 flex-wrap pointer-events-auto">
+                            <button type="button" onclick="toggle3DPopover('target')" class="text-center px-2 py-0.5 rounded-lg hover:bg-slate-100 transition" title="לחץ להגדרת טמפרטורת חוץ (דמו) ויעד">
+                                <span class="block text-[10px] font-semibold text-slate-500">
+                                    חוץ <span id="hud3d-amb-demo-tag" class="hidden text-[9px] font-bold text-orange-700 bg-orange-100 px-1 rounded">דמו</span>
+                                </span>
+                                <span id="hud3d-outside" class="text-sm font-bold tabular-nums text-slate-900" dir="ltr">21.0°C</span>
+                                <span id="hud3d-outside-rh" class="block text-[10px] text-slate-400 tabular-nums" dir="ltr">45%</span>
+                            </button>
+                            <div class="w-px h-8 bg-slate-200"></div>
+                            <button type="button" onclick="toggle3DPopover('sensors')" class="text-center px-2 py-0.5 rounded-lg hover:bg-slate-100 transition" title="לחץ לפירוט חיישני הפנים">
+                                <span class="block text-[10px] font-semibold text-slate-500">פנים</span>
+                                <span id="hud3d-inside" class="text-sm font-bold tabular-nums text-slate-900" dir="ltr">28.6°C</span>
+                                <span id="hud3d-inside-rh" class="block text-[10px] text-slate-400 tabular-nums" dir="ltr">50.2%</span>
+                            </button>
+                            <div class="w-px h-8 bg-slate-200"></div>
+                            <button type="button" onclick="toggle3DPopover('target')" class="text-center px-2 py-0.5 rounded-lg hover:bg-sky-50 transition" title="לחץ לשינוי יעד הטמפרטורה">
+                                <span class="block text-[10px] font-semibold text-sky-700"><i class="fa-solid fa-pen text-[8px] ml-0.5"></i>יעד</span>
+                                <span id="hud3d-target" class="text-sm font-bold tabular-nums text-sky-800" dir="ltr">31.0°C</span>
+                                <span id="hud3d-offset-sub" class="block text-[10px] text-slate-400 tabular-nums" dir="ltr">Δ +10.0°C</span>
+                            </button>
+                            <div class="w-px h-8 bg-slate-200"></div>
+                            <div class="text-center px-1.5">
+                                <span class="block text-[10px] font-semibold text-slate-500">סטייה</span>
+                                <span id="hud3d-delta" class="text-sm font-bold tabular-nums" dir="ltr">—</span>
+                                <span id="hud3d-delta-hint" class="block text-[10px] text-slate-400">—</span>
+                            </div>
+                            <div class="flex flex-col gap-1 pr-1">
+                                <span id="hud3d-demand-pill" class="pill pill-neutral text-center">ממתין…</span>
+                                <span id="hud3d-mode-pill" class="pill pill-cool text-center">מצב: אוטומטי</span>
+                            </div>
+                        </div>
+
+                        <!-- שמאל: בורר תצוגות, אבחון והתנתקות -->
+                        <div class="hud3d-card p-1.5 flex items-center gap-1.5 flex-wrap pointer-events-auto">
+                            <div class="segmented" role="group" aria-label="מצב תצוגה">
+                                <button type="button" onclick="setViewMode('regular')" aria-pressed="false" title="מעבר לתצוגה רגילה מלאה (Esc)">
+                                    <i class="fa-solid fa-table-columns ml-1"></i> רגילה מלאה
+                                </button>
+                                <button type="button" onclick="setViewMode('split')" aria-pressed="false" title="תצוגה משולבת">
+                                    משולב
+                                </button>
+                                <button type="button" onclick="setViewMode('3d')" aria-pressed="true" title="מסך תלת-ממד מלא">
+                                    תלת-ממד מלא
+                                </button>
+                            </div>
+                            <button type="button" onclick="toggleDiagnosticsModal()" class="hdr-btn relative" title="אבחון תקשורת ורכיבים">
+                                <i class="fa-solid fa-stethoscope"></i> אבחון
+                                <span id="hud3d-fault-dot" class="hidden w-2 h-2 rounded-full bg-red-600 animate-ping"></span>
+                            </button>
+                            <button type="button" onclick="document.getElementById('btn-signout')?.click()" class="hdr-btn" title="התנתק מהמערכת">
+                                <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- חלונית נשלפת 1: הגדרת יעד טמפרטורה + עקיפת טמפ׳ חוץ לדמו -->
+                    <div id="popover3d-target" class="hud3d-card popover3d hidden pointer-events-auto" dir="rtl">
+                        <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
+                            <span class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-bullseye text-sky-700"></i> הגדרת יעד וטמפ׳ חוץ
+                            </span>
+                            <div class="flex items-center gap-2">
+                                <div class="segmented">
+                                    <button type="button" id="p3d-mode-rel" onclick="setTargetMode('relative')" aria-pressed="true">יחסי (Δ°C)</button>
+                                    <button type="button" id="p3d-mode-abs" onclick="setTargetMode('absolute')" aria-pressed="false">מוחלט (°C)</button>
+                                </div>
+                                <button type="button" onclick="closeAll3DPopovers()" class="text-slate-400 hover:text-slate-700 px-1" aria-label="סגור">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <label id="p3d-target-lbl" for="p3d-target-input" class="field-label">הפרש מהסביבה</label>
+                        <div class="stepper">
+                            <button type="button" onclick="stepTarget3D(-0.5)" aria-label="הקטן יעד">−</button>
+                            <input type="number" id="p3d-target-input" value="10.0" step="0.5" min="0" max="10">
+                            <span id="p3d-target-unit" class="unit" dir="ltr">Δ°C</span>
+                            <button type="button" onclick="stepTarget3D(0.5)" class="accent" aria-label="הגדל יעד">+</button>
+                        </div>
+
+                        <div id="p3d-rel-extras" class="mt-2.5">
+                            <input type="range" id="p3d-offset-slider" class="offset-range" min="0" max="10" step="0.5" value="10">
+                            <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                                <button type="button" class="offset-preset" onclick="setTargetPreset3D(0)">0</button>
+                                <button type="button" class="offset-preset" onclick="setTargetPreset3D(2)">+2</button>
+                                <button type="button" class="offset-preset" onclick="setTargetPreset3D(5)">+5</button>
+                                <button type="button" class="offset-preset" onclick="setTargetPreset3D(7.5)">+7.5</button>
+                                <button type="button" class="offset-preset" onclick="setTargetPreset3D(10)">+10</button>
+                                <span class="text-[10px] text-slate-400 mr-auto tabular-nums">יעד = סביבה + Δ</span>
+                            </div>
+                        </div>
+
+                        <p id="p3d-unreachable" class="hidden mt-2.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                            <i class="fa-solid fa-triangle-exclamation"></i> היעד נמוך מטמפ׳ החוץ — אוורור בלבד אינו יכול לקרר מתחת לטמפ׳ החוץ.
+                        </p>
+
+                        <!-- עקיפת טמפרטורת חוץ לדמו -->
+                        <div class="mt-3.5 pt-3 border-t border-slate-100">
+                            <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer select-none">
+                                <input type="checkbox" id="p3d-amb-enable" class="w-4 h-4 accent-sky-600 cursor-pointer">
+                                <span>עקיפה לצורך דמו — קביעת טמפ׳ החוץ ידנית</span>
+                            </label>
+                            <div id="p3d-amb-box" class="hidden mt-2.5">
+                                <div class="stepper">
+                                    <button type="button" onclick="stepAmb3D(-0.5)" aria-label="הקטן טמפ חוץ">−</button>
+                                    <input type="number" id="p3d-amb-input" value="21.0" step="0.5" min="-10" max="50">
+                                    <span class="unit" dir="ltr">°C</span>
+                                    <button type="button" onclick="stepAmb3D(0.5)" class="accent" aria-label="הגדל טמפ חוץ">+</button>
+                                </div>
+                                <input type="range" id="p3d-amb-slider" class="offset-range mt-2.5" min="-10" max="50" step="0.5" value="21">
+                                <div class="flex items-center gap-1 mt-1.5 flex-wrap">
+                                    <button type="button" class="offset-preset" onclick="setSimAmbient(0)">0</button>
+                                    <button type="button" class="offset-preset" onclick="setSimAmbient(10)">10</button>
+                                    <button type="button" class="offset-preset" onclick="setSimAmbient(15)">15</button>
+                                    <button type="button" class="offset-preset" onclick="setSimAmbient(20)">20</button>
+                                    <button type="button" class="offset-preset" onclick="setSimAmbient(25)">25</button>
+                                    <button type="button" class="offset-preset" onclick="setSimAmbient(30)">30</button>
+                                    <button type="button" class="offset-preset" onclick="setSimAmbient(35)">35</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- חלונית נשלפת 2: חיישני פנים וחוץ + מיקוד מצלמה ותוויות 3D -->
+                    <div id="popover3d-sensors" class="hud3d-card popover3d hidden pointer-events-auto" dir="rtl">
+                        <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
+                            <span class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-microchip text-sky-700"></i> חיישני התא (לחץ על חיישן למיקוד)
+                            </span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" id="p3d-btn-randomize" onclick="randomizeInternalSensors()" class="hidden hdr-btn !py-1 !px-2 !text-[10px]">
+                                    <i class="fa-solid fa-dice"></i> פיזור אקראי
+                                </button>
+                                <button type="button" onclick="closeAll3DPopovers()" class="text-slate-400 hover:text-slate-700 px-1" aria-label="סגור">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3 pb-2 mb-2 border-b border-slate-100 text-[11px] font-semibold text-slate-600">
+                            <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                                <input type="checkbox" id="p3d-tags-toggle" class="w-3.5 h-3.5 accent-sky-600">
+                                <span>תוויות קריאה במודל</span>
+                            </label>
+                            <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                                <input type="checkbox" id="p3d-probes-toggle" class="w-3.5 h-3.5 accent-sky-600" checked>
+                                <span>הצג גופי חיישנים בתא</span>
+                            </label>
+                        </div>
+
+                        <div id="p3d-sensor-list" class="divide-y divide-slate-100 text-xs"></div>
+                    </div>
+
+                    <!-- חלונית נשלפת 3: מצב מפעילים, תריסים, גופי חימום והערות בקר -->
+                    <div id="popover3d-actuators" class="hud3d-card popover3d hidden pointer-events-auto" dir="rtl">
+                        <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
+                            <span class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-gears text-sky-700"></i> מצב מפעילים ותריסים
+                            </span>
+                            <button type="button" onclick="closeAll3DPopovers()" class="text-slate-400 hover:text-slate-700 px-1" aria-label="סגור">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+
+                        <div class="space-y-2 text-xs">
+                            <button type="button" onclick="toggleFanManual('top')" class="w-full text-right bg-slate-50 hover:bg-slate-100 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between transition">
+                                <div>
+                                    <span class="font-bold block text-slate-900">מאווררי פליטה עליונים בכיפה</span>
+                                    <span id="p3d-shutter-top" class="text-[10px] text-slate-500 font-semibold">תריסים: סגורים (0%)</span>
+                                </div>
+                                <span id="p3d-fan-top" class="px-2 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600">כבוי</span>
+                            </button>
+
+                            <button type="button" onclick="toggleFanManual('bottom')" class="w-full text-right bg-slate-50 hover:bg-slate-100 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between transition">
+                                <div>
+                                    <span class="font-bold block text-slate-900">יחידות אוורור היקפיות + תריסים</span>
+                                    <span id="p3d-shutter-bottom" class="text-[10px] text-slate-500 font-semibold">תריסים: סגורים (0%)</span>
+                                </div>
+                                <span id="p3d-fan-bottom" class="px-2 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600">כבוי</span>
+                            </button>
+
+                            <button type="button" onclick="setSystemMode(state.mode === 'HEATING' ? 'OFF' : 'HEATING')" class="w-full text-right bg-slate-50 hover:bg-slate-100 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between transition">
+                                <div>
+                                    <span class="font-bold block text-slate-900">צמדי מאווררי חימום + סלילים</span>
+                                    <span class="text-[10px] text-slate-500 font-semibold">לחיצה לבדיקת חימום ידני</span>
+                                </div>
+                                <span id="p3d-heater" class="px-2 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600">כבוי (0%)</span>
+                            </button>
+                        </div>
+
+                        <div id="p3d-held-note" class="hidden mt-2.5 rounded-lg border border-sky-200 bg-sky-50 p-2 text-[11px] text-sky-900 leading-relaxed">
+                            <i class="fa-solid fa-shield-halved"></i> <strong>המתנה להגנה על הציוד:</strong> הבקר משהה החלפת מצב עד להשלמת זמן מינימלי להפעלה/כיבוי.
+                        </div>
+
+                        <div id="p3d-sim-note" class="hidden mt-2.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900 leading-relaxed"></div>
+                    </div>
+
+                    <!-- סרגל שליטה תחתון צף (Dock) -->
+                    <div id="dock3d" class="full3d-only hud3d-card absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-2.5 py-2 items-center justify-center gap-2 flex-wrap w-max max-w-[calc(100vw-16px)] pointer-events-auto">
+
+                        <!-- 1. כל 4 מצבי ההפעלה (כולל אוטומטי) -->
+                        <div class="dock3d-group" role="group" aria-label="מצב הפעלה">
+                            <button type="button" id="d3d-mode-auto" onclick="setSystemMode('AUTO')" class="dock3d-btn mode-auto active">
+                                <i class="fa-solid fa-robot"></i> אוטומטי
+                            </button>
+                            <button type="button" id="d3d-mode-vent" onclick="setSystemMode('VENTILATION')" class="dock3d-btn mode-vent">
+                                <i class="fa-solid fa-fan"></i> אוורור
+                            </button>
+                            <button type="button" id="d3d-mode-heat" onclick="setSystemMode('HEATING')" class="dock3d-btn mode-heat">
+                                <i class="fa-solid fa-fire"></i> חימום
+                            </button>
+                            <button type="button" id="d3d-mode-off" onclick="setSystemMode('OFF')" class="dock3d-btn mode-off">
+                                <i class="fa-solid fa-power-off"></i> כיבוי
+                            </button>
+                        </div>
+
+                        <!-- 2. פתיחת כלי יעד, חיישנים ומפעילים -->
+                        <div class="dock3d-group" role="group" aria-label="לוחות בקרה בתלת-ממד">
+                            <button type="button" id="d3d-btn-target" onclick="toggle3DPopover('target')" class="dock3d-btn">
+                                <i class="fa-solid fa-bullseye"></i> יעד וסביבה
+                            </button>
+                            <button type="button" id="d3d-btn-sensors" onclick="toggle3DPopover('sensors')" class="dock3d-btn">
+                                <i class="fa-solid fa-microchip"></i> חיישנים
+                            </button>
+                            <button type="button" id="d3d-btn-actuators" onclick="toggle3DPopover('actuators')" class="dock3d-btn">
+                                <i class="fa-solid fa-gears"></i> מפעילים
+                            </button>
+                        </div>
+
+                        <!-- 3. זוויות מצלמה -->
+                        <div class="dock3d-group" role="group" aria-label="זוויות מבט">
+                            <button type="button" onclick="setCameraView3D('all')" data-cam="all" class="dock3d-btn active">כללי</button>
+                            <button type="button" onclick="setCameraView3D('port')" data-cam="port" class="dock3d-btn">תריס מבחוץ</button>
+                            <button type="button" onclick="setCameraView3D('unit')" data-cam="unit" class="dock3d-btn">יחידה מבפנים</button>
+                            <button type="button" onclick="setCameraView3D('roof')" data-cam="roof" class="dock3d-btn">גג</button>
+                        </div>
+
+                        <!-- 4. שכבות מודל (דלת, עץ זית, תוויות חיישנים, צבעי CAD) -->
+                        <div class="dock3d-group" role="group" aria-label="שכבות מודל">
+                            <button type="button" id="d3d-door" onclick="toggleDoorGlass()" class="dock3d-btn" aria-pressed="false" title="פתיחה / סגירה של דלת התא">
+                                <i class="fa-solid fa-door-open"></i> דלת
+                            </button>
+                            <button type="button" id="d3d-tree" onclick="toggleTree3D()" class="dock3d-btn" aria-pressed="true" title="הצגה / הסתרה של עץ הזית בתוך התא">
+                                <i class="fa-solid fa-tree"></i> עץ
+                            </button>
+                            <button type="button" id="d3d-tags" onclick="toggleSensorTags3D()" class="dock3d-btn" aria-pressed="false" title="הצגת קריאות טמפרטורה מרחביות על החיישנים">
+                                <i class="fa-solid fa-tags"></i> תוויות
+                            </button>
+                            <button type="button" id="d3d-cad" onclick="toggleCad3D()" class="dock3d-btn" aria-pressed="false" title="תצוגת צבעי CAD הנדסיים">
+                                <i class="fa-solid fa-layer-group"></i> CAD
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -1065,7 +1495,7 @@
     </main>
 
     <!-- Diagnostics / IoT Telemetry Simulation Modal -->
-    <div id="diag-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div id="diag-modal" style="z-index: 70;" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
         <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-md w-full p-5 text-slate-900 text-right" dir="rtl">
             <div class="flex justify-between items-center pb-3 border-b border-slate-200 mb-4">
                 <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
@@ -1953,12 +2383,39 @@
         async function init3D() {
             const container = document.getElementById('canvas-container');
             setLoadingStep('טוען את מודל התא', 45);
-            const { createChamber3D } = await import('./js/chamber3d.js?v=20261225a');
+            const { createChamber3D } = await import('./js/chamber3d.js?v=20261225b');
             setLoadingStep('בונה את התא', 75);
             chamber3D = await createChamber3D(container, {
                 tooltip: document.getElementById('tooltip3d'),
-                onPick(kind) {
+                onOrbit() {
+                    document.querySelectorAll('#dock3d [data-cam]').forEach(b => b.classList.remove('active'));
+                },
+                onPick(kind, hitData) {
                     if (kind === 'door') { toggleDoorGlass(); return; }
+                    if (kind === 'sensor') {
+                        const idx = hitData?.index ?? 0;
+                        if (idx === 1 && componentHealth('s2') === 'fault') {
+                            toggleDiagnosticsModal();
+                            return;
+                        }
+                        if (state.viewMode === '3d') {
+                            open3DPopover('sensors');
+                            highlightSensorRow3D(idx);
+                        } else {
+                            if (!state.sensorTags3D) toggleSensorTags3D();
+                            document.getElementById('panel-sensors')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        }
+                        return;
+                    }
+                    if (kind === 's0') {
+                        if (componentHealth('s0') === 'fault') {
+                            toggleDiagnosticsModal();
+                            return;
+                        }
+                        if (state.viewMode === '3d') open3DPopover('target');
+                        else document.getElementById('panel-ambient')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        return;
+                    }
                     const mode = kind === 'heat' ? 'HEATING' : 'VENTILATION';
                     setSystemMode(state.mode === mode ? 'OFF' : mode);
                 }
@@ -1966,6 +2423,12 @@
             syncTargets3D();
             syncFaults3D();
             chamber3D.setDoor(state.doorOpen);
+            chamber3D.setTree?.(state.treeVisible);
+            chamber3D.setCad?.(state.cadColors);
+            chamber3D.setSensorsVisible?.(state.sensorTags3D);
+            chamber3D.setProbesVisible?.(state.probesVisible3D);
+            chamber3D.setPaused?.(state.viewMode === 'regular');
+            syncFull3DHUD();
         }
 
         function syncTargets3D() {
@@ -2447,6 +2910,487 @@
             setDbStatus,
             renderSourceBanner
         };
+
+        /* ==========================================================================
+           9. View Mode Manager ('regular' | 'split' | '3d') & Full 3D HUD Controller
+           ========================================================================== */
+        state.viewMode = 'split';
+        state.treeVisible = true;
+        state.cadColors = false;
+        state.sensorTags3D = false;
+        state.probesVisible3D = true;
+        state.sensorOnlineFlags = [];
+        state.focusedSensorIdx = -1;
+
+        function getSensorHealthByIndex(idx) {
+            if (!isLive()) {
+                return (idx === 1 && state.faults.s2) ? 'fault' : 'ok';
+            }
+            if (!state.piOnline) return 'unknown';
+            if (idx === 1 && state.faults.s2) return 'fault';
+            if (state.sensorOnlineFlags[idx] === false) return 'fault';
+            return 'ok';
+        }
+
+        function setViewMode(mode) {
+            if (!['regular', 'split', '3d'].includes(mode)) mode = 'split';
+            state.viewMode = mode;
+            document.body.setAttribute('data-view-mode', mode);
+
+            try { localStorage.setItem('chamberViewMode', mode); } catch (_) {}
+
+            try {
+                const url = new URL(location.href);
+                if (url.searchParams.has('view')) {
+                    url.searchParams.set('view', mode);
+                    history.replaceState(null, '', url.toString());
+                }
+            } catch (_) {}
+
+            ['regular', 'split', '3d'].forEach(m => {
+                document.getElementById(`btn-view-${m}`)?.setAttribute('aria-pressed', String(m === mode));
+            });
+
+            if (mode !== '3d') closeAll3DPopovers();
+
+            if (chamber3D) {
+                chamber3D.setPaused?.(mode === 'regular');
+                if (mode !== 'regular') {
+                    requestAnimationFrame(() => {
+                        chamber3D.resize?.();
+                        window.dispatchEvent(new Event('resize'));
+                    });
+                }
+            }
+            syncFull3DHUD();
+        }
+
+        function open3DPopover(which) {
+            ['target', 'sensors', 'actuators'].forEach(name => {
+                const pop = document.getElementById(`popover3d-${name}`);
+                const btn = document.getElementById(`d3d-btn-${name}`);
+                const open = name === which;
+                pop?.classList.toggle('hidden', !open);
+                btn?.classList.toggle('active', open);
+            });
+        }
+
+        function toggle3DPopover(which) {
+            const pop = document.getElementById(`popover3d-${which}`);
+            if (!pop) return;
+            if (pop.classList.contains('hidden')) open3DPopover(which);
+            else closeAll3DPopovers();
+        }
+
+        function closeAll3DPopovers() {
+            ['target', 'sensors', 'actuators'].forEach(name => {
+                document.getElementById(`popover3d-${name}`)?.classList.add('hidden');
+                document.getElementById(`d3d-btn-${name}`)?.classList.remove('active');
+            });
+        }
+
+        function setCameraView3D(viewKey) {
+            document.querySelectorAll('#dock3d [data-cam]').forEach(b => {
+                b.classList.toggle('active', b.dataset.cam === viewKey);
+            });
+            if (!chamber3D) return;
+            if (viewKey === 'all') chamber3D.resetCamera();
+            else chamber3D.view?.(viewKey);
+        }
+
+        function focusSensorIn3D(idx) {
+            state.focusedSensorIdx = idx;
+            document.querySelectorAll('#dock3d [data-cam]').forEach(b => b.classList.remove('active'));
+            if (!state.probesVisible3D) {
+                state.probesVisible3D = true;
+                const chk = document.getElementById('p3d-probes-toggle');
+                if (chk) chk.checked = true;
+                chamber3D?.setProbesVisible?.(true);
+            }
+            chamber3D?.focusSensor?.(idx);
+            highlightSensorRow3D(idx);
+        }
+
+        function highlightSensorRow3D(idx) {
+            state.focusedSensorIdx = idx;
+            document.querySelectorAll('#p3d-sensor-list [data-sidx]').forEach(row => {
+                const match = Number(row.dataset.sidx) === idx;
+                row.classList.toggle('bg-sky-50', match);
+            });
+        }
+
+        function toggleTree3D() {
+            state.treeVisible = !state.treeVisible;
+            document.getElementById('d3d-tree')?.setAttribute('aria-pressed', String(state.treeVisible));
+            chamber3D?.setTree?.(state.treeVisible);
+        }
+
+        function toggleCad3D() {
+            state.cadColors = !state.cadColors;
+            document.getElementById('d3d-cad')?.setAttribute('aria-pressed', String(state.cadColors));
+            chamber3D?.setCad?.(state.cadColors);
+        }
+
+        function toggleSensorTags3D(forceVal) {
+            state.sensorTags3D = typeof forceVal === 'boolean' ? forceVal : !state.sensorTags3D;
+            document.getElementById('d3d-tags')?.setAttribute('aria-pressed', String(state.sensorTags3D));
+            document.getElementById('btn-split-tags')?.classList.toggle('active', state.sensorTags3D);
+            const chk = document.getElementById('p3d-tags-toggle');
+            if (chk) chk.checked = state.sensorTags3D;
+            chamber3D?.setSensorsVisible?.(state.sensorTags3D);
+        }
+
+        function stepTarget3D(delta) {
+            state.targetValue = clampTarget(Math.round((state.targetValue + delta) * 2) / 2);
+            const mainInput = document.getElementById('target-value-input');
+            if (mainInput) mainInput.value = state.targetValue.toFixed(1);
+            onTargetChanged();
+        }
+
+        function setTargetPreset3D(val) {
+            if (state.targetMode !== 'relative') setTargetMode('relative');
+            state.targetValue = clampTarget(val, 'relative');
+            const mainInput = document.getElementById('target-value-input');
+            if (mainInput) mainInput.value = state.targetValue.toFixed(1);
+            onTargetChanged();
+        }
+
+        function stepAmb3D(delta) {
+            const base = typeof state.simAmbient === 'number' ? state.simAmbient : state.ambientTemp;
+            setSimAmbient(Math.round((base + delta) * 2) / 2);
+        }
+
+        function syncActuatorsPopover3D() {
+            const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.innerText = t; };
+            const fTop = document.getElementById('p3d-fan-top');
+            const fBtm = document.getElementById('p3d-fan-bottom');
+            const htr  = document.getElementById('p3d-heater');
+
+            if (fTop) {
+                const on = state.fanTopSpeed > 0.08;
+                fTop.className = on
+                    ? 'px-2 py-1 rounded text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300'
+                    : 'px-2 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600';
+                fTop.innerText = on ? `פעיל (${Math.round(state.fanTopSpeed * 100)}%)` : 'כבוי';
+                setTxt('p3d-shutter-top', on ? `תריסים: פתוחים (${Math.round(state.shutterTopOpen * 100)}%)` : 'תריסים: סגורים (0%)');
+            }
+            if (fBtm) {
+                const on = state.fanBottomSpeed > 0.08;
+                fBtm.className = on
+                    ? 'px-2 py-1 rounded text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300'
+                    : 'px-2 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600';
+                fBtm.innerText = on ? `פעיל (${Math.round(state.fanBottomSpeed * 100)}%)` : 'כבוי';
+                setTxt('p3d-shutter-bottom', on ? `תריסים: פתוחים (${Math.round(state.shutterBottomOpen * 100)}%)` : 'תריסים: סגורים (0%)');
+            }
+            if (htr) {
+                const on = state.heaterIntensity > 0.05;
+                htr.className = on
+                    ? 'px-2 py-1 rounded text-[11px] font-bold bg-orange-100 text-orange-800 border border-orange-300'
+                    : 'px-2 py-1 rounded text-[11px] font-bold bg-slate-200 text-slate-600';
+                htr.innerText = on ? `מחמם (${Math.round(state.heaterIntensity * 100)}%)` : 'כבוי (0%)';
+            }
+        }
+
+        function syncFull3DHUD() {
+            const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.innerText = t; };
+            const delta = state.avgTemp - state.calculatedTargetTemp;
+            const deltaAbs = Math.abs(delta);
+            const overrideOn = typeof state.simAmbient === 'number';
+
+            // 1. Top Floating HUD — live telemetry & connectivity
+            setTxt('hud3d-outside', state.ambientTemp.toFixed(1) + '°C');
+            setTxt('hud3d-outside-rh', state.ambientRH.toFixed(0) + '%');
+            setTxt('hud3d-inside', state.avgTemp.toFixed(1) + '°C');
+            setTxt('hud3d-inside-rh', state.avgRH.toFixed(1) + '%');
+            setTxt('hud3d-target', state.calculatedTargetTemp.toFixed(1) + '°C');
+            setTxt('hud3d-offset-sub', state.targetMode === 'relative'
+                ? ('Δ ' + (state.targetValue >= 0 ? '+' : '') + state.targetValue.toFixed(1) + '°C')
+                : 'מוחלט');
+
+            const dEl = document.getElementById('hud3d-delta');
+            if (dEl) {
+                dEl.innerText = (delta >= 0 ? '+' : '') + delta.toFixed(1) + '°C';
+                dEl.style.color = deltaAbs <= 0.5 ? '#047857' : delta > 0 ? '#c2410c' : '#0b5f9e';
+            }
+            setTxt('hud3d-delta-hint', deltaAbs <= 0.5 ? 'בטווח' : delta > 0 ? 'חם מהיעד' : 'קר מהיעד');
+            document.getElementById('hud3d-amb-demo-tag')?.classList.toggle('hidden', !overrideOn);
+
+            const mainDemand = document.getElementById('demand-pill');
+            const hudDemand  = document.getElementById('hud3d-demand-pill');
+            if (mainDemand && hudDemand) {
+                hudDemand.innerText = mainDemand.innerText;
+                hudDemand.className = mainDemand.className + ' text-center';
+            }
+
+            const mainModeBadge = document.getElementById('sys-mode-badge');
+            const hudModeBadge  = document.getElementById('hud3d-mode-pill');
+            if (mainModeBadge && hudModeBadge) {
+                hudModeBadge.innerText = mainModeBadge.innerText;
+                hudModeBadge.className = mainModeBadge.className + ' text-center';
+                hudModeBadge.title = mainModeBadge.title || '';
+            }
+
+            const srcPill = document.getElementById('hud3d-source-pill');
+            if (srcPill) {
+                srcPill.innerText = isLive() ? 'חי מהבקר' : 'סימולציה';
+                srcPill.className = 'pill ' + (isLive() ? 'pill-ok' : 'pill-warm');
+            }
+
+            const mainPiDot = document.getElementById('header-pi-dot');
+            const mainPiTxt = document.getElementById('header-pi-status');
+            const hudPiDot  = document.getElementById('hud3d-pi-dot');
+            const hudPiTxt  = document.getElementById('hud3d-pi-status');
+            if (hudPiDot && mainPiDot) hudPiDot.style.background = mainPiDot.style.background;
+            if (hudPiTxt && mainPiTxt) {
+                hudPiTxt.innerText = mainPiTxt.innerText;
+                hudPiTxt.style.color = mainPiTxt.style.color;
+            }
+
+            const mainDbDot = document.getElementById('header-db-dot');
+            const mainDbTxt = document.getElementById('header-db-status');
+            const hudDbDot  = document.getElementById('hud3d-db-dot');
+            const hudDbTxt  = document.getElementById('hud3d-db-status');
+            if (hudDbDot && mainDbDot) hudDbDot.style.background = mainDbDot.style.background;
+            if (hudDbTxt && mainDbTxt) {
+                hudDbTxt.innerText = mainDbTxt.innerText;
+                hudDbTxt.style.color = mainDbTxt.style.color;
+            }
+
+            const locEl = document.getElementById('chamber-location');
+            if (locEl) setTxt('hud3d-location', locEl.innerText);
+
+            const anyActiveFault = ['s2', 's0', 'topfan'].some(k => componentHealth(k) === 'fault') || !!(isLive() && state.piOnline && state.reportedFault);
+            document.getElementById('hud3d-fault-dot')?.classList.toggle('hidden', !anyActiveFault);
+
+            const select3D = document.getElementById('hud3d-chamber-select');
+            if (select3D && select3D.options.length <= 1 && !select3D.dataset.synced) {
+                const titleTxt = document.getElementById('chamber-title')?.innerText || state.chamberId || 'תא אקלים';
+                select3D.innerHTML = `<option value="">${escapeHtmlUI(titleTxt)}</option>`;
+            }
+
+            // 2. Bottom Dock — operating modes & door toggle
+            const shownMode = state.pendingMode ? (state.desiredMode || state.mode) : state.mode;
+            const modeMap = { AUTO: 'auto', VENTILATION: 'vent', HEATING: 'heat', OFF: 'off' };
+            Object.entries(modeMap).forEach(([m, key]) => {
+                const btn = document.getElementById(`d3d-mode-${key}`);
+                if (!btn) return;
+                btn.classList.toggle('active', shownMode === m && !state.pendingMode);
+                btn.classList.toggle('pending', shownMode === m && state.pendingMode);
+            });
+            document.getElementById('d3d-door')?.setAttribute('aria-pressed', String(state.doorOpen));
+
+            // 3. Target & Ambient Override Popover
+            const rel = state.targetMode === 'relative';
+            document.getElementById('p3d-mode-rel')?.setAttribute('aria-pressed', String(rel));
+            document.getElementById('p3d-mode-abs')?.setAttribute('aria-pressed', String(!rel));
+            setTxt('p3d-target-lbl', rel ? 'הפרש מהסביבה' : 'טמפרטורת יעד');
+            setTxt('p3d-target-unit', rel ? 'Δ°C' : '°C');
+            document.getElementById('p3d-rel-extras')?.classList.toggle('hidden', !rel);
+
+            const p3dInput = document.getElementById('p3d-target-input');
+            if (p3dInput && document.activeElement !== p3dInput) {
+                const [lo, hi] = TARGET_LIMITS[rel ? 'relative' : 'absolute'];
+                p3dInput.min = String(lo);
+                p3dInput.max = String(hi);
+                p3dInput.value = state.targetValue.toFixed(1);
+            }
+            const p3dSlider = document.getElementById('p3d-offset-slider');
+            if (p3dSlider && rel && document.activeElement !== p3dSlider) {
+                p3dSlider.value = String(clampTarget(state.targetValue, 'relative'));
+            }
+            document.getElementById('p3d-unreachable')?.classList.toggle(
+                'hidden',
+                !(state.calculatedTargetTemp < state.ambientTemp - 0.3)
+            );
+
+            const ambChk = document.getElementById('p3d-amb-enable');
+            const ambBox = document.getElementById('p3d-amb-box');
+            const ambInp = document.getElementById('p3d-amb-input');
+            const ambSld = document.getElementById('p3d-amb-slider');
+            if (ambChk) ambChk.checked = overrideOn;
+            if (ambBox) ambBox.classList.toggle('hidden', !overrideOn);
+            if (overrideOn) {
+                if (ambInp && document.activeElement !== ambInp) ambInp.value = state.simAmbient.toFixed(1);
+                if (ambSld && document.activeElement !== ambSld) ambSld.value = String(clampAmb(state.simAmbient));
+            }
+
+            // 4. Internal & External Sensors — 2D health dots, 3D popover list & 3D probes
+            document.getElementById('p3d-btn-randomize')?.classList.toggle('hidden', isLive());
+            const labels = state.sensorLabels || DEFAULT_SENSOR_LABELS;
+            const activeSensors = state.sensors.slice(0, state.sensorCount);
+            const healths = activeSensors.map((_, idx) => getSensorHealthByIndex(idx));
+
+            healths.forEach((hl, idx) => {
+                const dot2d = document.getElementById(`s${idx + 1}-dot`);
+                if (dot2d) {
+                    dot2d.classList.toggle('off', hl === 'fault');
+                    dot2d.style.background = hl === 'fault' ? '#dc2626' : hl === 'unknown' ? '#94a3b8' : '#0f9d76';
+                }
+            });
+
+            const listHost = document.getElementById('p3d-sensor-list');
+            if (listHost) {
+                const s0Health = componentHealth('s0');
+                const dotCls = (hl) => hl === 'fault'
+                    ? 'bg-red-500 animate-ping'
+                    : hl === 'unknown' ? 'bg-slate-300 border border-slate-400' : 'bg-emerald-500';
+
+                const rowsHtml = activeSensors.map((s, idx) => {
+                    const nm = labels[idx] || `חיישן ${idx + 1}`;
+                    const hl = healths[idx];
+                    const activeRow = state.focusedSensorIdx === idx ? 'bg-sky-50' : '';
+                    return `
+                    <button type="button" data-sidx="${idx}" onclick="focusSensorIn3D(${idx})"
+                            class="w-full py-1.5 px-1.5 rounded-md hover:bg-slate-50 flex items-center justify-between transition text-right ${activeRow}">
+                        <span class="flex items-center gap-2 font-semibold text-slate-800">
+                            <span class="w-2 h-2 rounded-full ${dotCls(hl)}"></span>
+                            <span>S${idx + 1} · ${escapeHtmlUI(nm)}</span>
+                        </span>
+                        <span class="font-bold tabular-nums text-slate-900" dir="ltr">
+                            ${hl === 'fault' ? '<span class="text-red-600">מנותק</span>' : `${s.temp.toFixed(1)}°C · <span class="text-slate-400 font-medium">${s.rh.toFixed(0)}%</span>`}
+                        </span>
+                    </button>`;
+                }).join('');
+
+                const s0Html = `
+                <button type="button" onclick="setCameraView3D('all')"
+                        class="w-full pt-2 mt-1 px-1.5 rounded-md hover:bg-slate-50 flex items-center justify-between transition text-right text-slate-600">
+                    <span class="flex items-center gap-2 font-semibold">
+                        <span class="w-2 h-2 rounded-full ${dotCls(s0Health)}"></span>
+                        <span>S0 · חיישן חוץ${overrideOn ? ' (דמו)' : ''}</span>
+                    </span>
+                    <span class="font-bold tabular-nums text-slate-800" dir="ltr">
+                        ${s0Health === 'fault' ? '<span class="text-red-600">מנותק</span>' : `${state.ambientTemp.toFixed(1)}°C · <span class="text-slate-400 font-medium">${state.ambientRH.toFixed(0)}%</span>`}
+                    </span>
+                </button>`;
+
+                listHost.innerHTML = rowsHtml + s0Html;
+            }
+
+            // 5. Actuators Popover & Hold/Demo notices
+            syncActuatorsPopover3D();
+            document.getElementById('p3d-held-note')?.classList.toggle('hidden', !(isLive() && state.piOnline && state.held));
+
+            const mainSimRates = document.getElementById('sim-model-rates');
+            const mainSimHost  = document.getElementById('sim-model-note');
+            const p3dSimNote   = document.getElementById('p3d-sim-note');
+            if (p3dSimNote && mainSimHost && mainSimRates) {
+                const showSim = !mainSimHost.classList.contains('hidden');
+                p3dSimNote.classList.toggle('hidden', !showSim);
+                if (showSim) p3dSimNote.innerHTML = `<strong><i class="fa-solid fa-flask-vial"></i> קצב דמו:</strong><br>${mainSimRates.innerHTML}`;
+            }
+
+            // 6. Push live sensor readings & health into 3D scene probes & tags
+            chamber3D?.updateSensorReadings?.(activeSensors, labels, healths);
+            chamber3D?.updateAmbientReading?.(state.ambientTemp, state.ambientRH, overrideOn, componentHealth('s0'));
+        }
+
+        (function wireViewModesAnd3DHUD() {
+            const wrapGlobal = (fnName, afterFn) => {
+                const orig = window[fnName];
+                if (typeof orig !== 'function') return;
+                const wrapped = function(...args) {
+                    const res = orig.apply(this, args);
+                    afterFn(...args);
+                    return res;
+                };
+                window[fnName] = wrapped;
+                if (window.ChamberUI && fnName in window.ChamberUI) {
+                    window.ChamberUI[fnName] = wrapped;
+                }
+            };
+
+            wrapGlobal('applyTelemetry', (t) => {
+                if (t && Array.isArray(t.sensors)) {
+                    state.sensorOnlineFlags = t.sensors.map(s => s.online !== false);
+                }
+                syncFull3DHUD();
+            });
+            wrapGlobal('updateCalculations', syncFull3DHUD);
+            wrapGlobal('renderModeButtons', syncFull3DHUD);
+            wrapGlobal('toggleDoorGlass', syncFull3DHUD);
+            wrapGlobal('setPiOnline', syncFull3DHUD);
+            wrapGlobal('setDbStatus', syncFull3DHUD);
+            wrapGlobal('setSourceMode', syncFull3DHUD);
+            wrapGlobal('renderDiagnostics', syncFull3DHUD);
+            wrapGlobal('updateUIBadges', syncActuatorsPopover3D);
+
+            document.getElementById('p3d-target-input')?.addEventListener('input', (e) => {
+                state.targetValue = clampTarget(parseFloat(e.target.value) || 0);
+                const mainInput = document.getElementById('target-value-input');
+                if (mainInput) mainInput.value = state.targetValue.toFixed(1);
+                onTargetChanged();
+            });
+            document.getElementById('p3d-offset-slider')?.addEventListener('input', (e) => {
+                if (state.targetMode !== 'relative') setTargetMode('relative');
+                state.targetValue = clampTarget(parseFloat(e.target.value) || 0, 'relative');
+                const mainInput = document.getElementById('target-value-input');
+                if (mainInput) mainInput.value = state.targetValue.toFixed(1);
+                onTargetChanged();
+            });
+            document.getElementById('p3d-amb-enable')?.addEventListener('change', (e) => {
+                toggleSimAmbient(e.target.checked);
+            });
+            document.getElementById('p3d-amb-input')?.addEventListener('input', (e) => {
+                setSimAmbient(e.target.value);
+            });
+            document.getElementById('p3d-amb-input')?.addEventListener('blur', () => {
+                const inp = document.getElementById('p3d-amb-input');
+                if (inp && typeof state.simAmbient === 'number') inp.value = state.simAmbient.toFixed(1);
+            });
+            document.getElementById('p3d-amb-slider')?.addEventListener('input', (e) => {
+                setSimAmbient(e.target.value);
+            });
+            document.getElementById('p3d-tags-toggle')?.addEventListener('change', (e) => {
+                toggleSensorTags3D(e.target.checked);
+            });
+            document.getElementById('p3d-probes-toggle')?.addEventListener('change', (e) => {
+                state.probesVisible3D = e.target.checked;
+                chamber3D?.setProbesVisible?.(state.probesVisible3D);
+            });
+
+            const tabsHost = document.getElementById('chamber-tabs');
+            const select3D = document.getElementById('hud3d-chamber-select');
+            if (tabsHost && select3D) {
+                const syncChamberDropdown = () => {
+                    const links = [...tabsHost.querySelectorAll('a')];
+                    if (!links.length) return;
+                    select3D.dataset.synced = '1';
+                    select3D.innerHTML = links.map(a => {
+                        const current = a.getAttribute('aria-current') === 'page';
+                        return `<option value="${escapeHtmlUI(a.getAttribute('href'))}" ${current ? 'selected' : ''}>${escapeHtmlUI(a.textContent.trim())}</option>`;
+                    }).join('');
+                };
+                new MutationObserver(syncChamberDropdown).observe(tabsHost, { childList: true, subtree: true });
+                select3D.addEventListener('change', (e) => {
+                    if (e.target.value) location.href = e.target.value;
+                });
+            }
+
+            const titleEl = document.getElementById('chamber-title');
+            if (titleEl) {
+                new MutationObserver(() => syncFull3DHUD()).observe(titleEl, { childList: true, characterData: true, subtree: true });
+            }
+
+            window.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                const diagOpen = !document.getElementById('diag-modal')?.classList.contains('hidden');
+                if (diagOpen) {
+                    toggleDiagnosticsModal();
+                    return;
+                }
+                const anyPopOpen = ['target', 'sensors', 'actuators'].some(
+                    n => !document.getElementById(`popover3d-${n}`)?.classList.contains('hidden')
+                );
+                if (anyPopOpen) closeAll3DPopovers();
+                else if (state.viewMode === '3d') setViewMode('regular');
+            });
+
+            const urlView = new URLSearchParams(location.search).get('view');
+            let initialView = 'split';
+            try { initialView = urlView || localStorage.getItem('chamberViewMode') || 'split'; } catch (_) {}
+            setViewMode(initialView);
+        })();
 
         window.onload = function() {
             updateCalculations();
